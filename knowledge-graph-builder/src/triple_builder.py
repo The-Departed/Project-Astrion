@@ -1,0 +1,251 @@
+"""
+Triple Builder Module.
+Converts WordNet synsets and relations into standardized knowledge graph triples.
+"""
+
+from typing import Dict, List, Tuple, Set
+from dataclasses import dataclass
+import pandas as pd
+from pathlib import Path
+import json
+from datetime import datetime
+
+from .wordnet_loader import WordNetLoader, Synset
+from .config import TRIPLE_COLUMNS, PROVENANCE_INFO
+
+
+@dataclass
+class Triple:
+    """Represents a knowledge graph triple."""
+    subject: str
+    predicate: str
+    object: str
+    source: str
+    confidence: float
+    metadata: Dict
+    
+    def to_dict(self) -> Dict:
+        """Convert triple to dictionary."""
+        return {
+            "subject": self.subject,
+            "predicate": self.predicate,
+            "object": self.object,
+            "source": self.source,
+            "confidence": self.confidence,
+            "metadata_json": json.dumps(self.metadata)
+        }
+
+
+class TripleBuilder:
+    """Builds knowledge graph triples from WordNet synsets."""
+    
+    def __init__(self, wordnet_loader: WordNetLoader):
+        """
+        Initialize triple builder.
+        
+        Args:
+            wordnet_loader: Loaded WordNet data
+        """
+        self.loader = wordnet_loader
+        self.triples: List[Triple] = []
+    
+    def build_all_triples(self) -> List[Triple]:
+        """
+        Build triples from all loaded synsets.
+        
+        Returns:
+            List of Triple objects
+        """
+        print("Building triples from WordNet synsets...")
+        
+        synsets = self.loader.synsets
+        total = len(synsets)
+        
+        for idx, (synset_id, synset) in enumerate(synsets.items()):
+            if idx % 5000 == 0:
+                print(f"  Processing {idx}/{total} synsets...")
+            
+            # Build triples for this synset
+            self._build_synset_triples(synset)
+        
+        print(f"✓ Built {len(self.triples)} triples from WordNet")
+        return self.triples
+    
+    def _build_synset_triples(self, synset: Synset) -> None:
+        """
+        Build all triples for a single synset.
+        
+        Args:
+            synset: Synset object to process
+        """
+        metadata = {
+            **PROVENANCE_INFO,
+            "timestamp": datetime.utcnow().isoformat(),
+            "synset_name": synset.name,
+            "pos": synset.pos
+        }
+        
+        # Hypernym relations (IsA)
+        for hypernym_id in synset.hypernyms:
+            triple = Triple(
+                subject=synset.id,
+                predicate="hypernym",
+                object=hypernym_id,
+                source="wordnet",
+                confidence=1.0,
+                metadata=metadata.copy()
+            )
+            self.triples.append(triple)
+        
+        # Hyponym relations (inverse of hypernym)
+        for hyponym_id in synset.hyponyms:
+            triple = Triple(
+                subject=synset.id,
+                predicate="hyponym",
+                object=hyponym_id,
+                source="wordnet",
+                confidence=1.0,
+                metadata=metadata.copy()
+            )
+            self.triples.append(triple)
+        
+        # Meronym relations (PartOf)
+        for meronym_id in synset.meronyms:
+            triple = Triple(
+                subject=synset.id,
+                predicate="meronym",
+                object=meronym_id,
+                source="wordnet",
+                confidence=1.0,
+                metadata=metadata.copy()
+            )
+            self.triples.append(triple)
+        
+        # Holonym relations (HasPart)
+        for holonym_id in synset.holonyms:
+            triple = Triple(
+                subject=synset.id,
+                predicate="holonym",
+                object=holonym_id,
+                source="wordnet",
+                confidence=1.0,
+                metadata=metadata.copy()
+            )
+            self.triples.append(triple)
+        
+        # Similar relations
+        for similar_id in synset.similar_to:
+            triple = Triple(
+                subject=synset.id,
+                predicate="similar_to",
+                object=similar_id,
+                source="wordnet",
+                confidence=0.9,  # Slightly lower confidence for similarity
+                metadata=metadata.copy()
+            )
+            self.triples.append(triple)
+        
+        # Also see relations
+        for related_id in synset.also_see:
+            triple = Triple(
+                subject=synset.id,
+                predicate="also_see",
+                object=related_id,
+                source="wordnet",
+                confidence=0.8,  # Lower confidence for "also see"
+                metadata=metadata.copy()
+            )
+            self.triples.append(triple)
+    
+    def to_dataframe(self) -> pd.DataFrame:
+        """
+        Convert triples to pandas DataFrame.
+        
+        Returns:
+            DataFrame with triple data
+        """
+        data = [triple.to_dict() for triple in self.triples]
+        df = pd.DataFrame(data, columns=TRIPLE_COLUMNS)
+        return df
+    
+    def save_triples(self, output_path: Path) -> None:
+        """
+        Save triples to TSV file.
+        
+        Args:
+            output_path: Path to output TSV file
+        """
+        df = self.to_dataframe()
+        df.to_csv(output_path, sep='\t', index=False, encoding='utf-8')
+        print(f"✓ Saved {len(self.triples)} triples to {output_path}")
+    
+    def get_statistics(self) -> Dict[str, int]:
+        """
+        Get statistics about built triples.
+        
+        Returns:
+            Dictionary with counts by predicate type
+        """
+        stats = {"total_triples": len(self.triples)}
+        
+        # Count by predicate
+        predicate_counts = {}
+        for triple in self.triples:
+            pred = triple.predicate
+            predicate_counts[pred] = predicate_counts.get(pred, 0) + 1
+        
+        stats["predicate_counts"] = predicate_counts
+        
+        # Count unique subjects and objects
+        unique_subjects = set(t.subject for t in self.triples)
+        unique_objects = set(t.object for t in self.triples)
+        
+        stats["unique_subjects"] = len(unique_subjects)
+        stats["unique_objects"] = len(unique_objects)
+        stats["unique_entities"] = len(unique_subjects | unique_objects)
+        
+        return stats
+
+
+def build_triples_from_wordnet(output_path: Path) -> pd.DataFrame:
+    """
+    Convenience function to build triples from WordNet in one call.
+    
+    Args:
+        output_path: Path to save output TSV file
+    
+    Returns:
+        DataFrame containing all triples
+    """
+    # Load WordNet
+    loader = WordNetLoader()
+    loader.load_all_synsets()
+    
+    # Build triples
+    builder = TripleBuilder(loader)
+    builder.build_all_triples()
+    
+    # Save and return
+    builder.save_triples(output_path)
+    
+    # Print statistics
+    stats = builder.get_statistics()
+    print("\nTriple Statistics:")
+    print(f"  Total triples: {stats['total_triples']}")
+    print(f"  Unique entities: {stats['unique_entities']}")
+    print(f"  Unique subjects: {stats['unique_subjects']}")
+    print(f"  Unique objects: {stats['unique_objects']}")
+    print("\n  Predicate distribution:")
+    for pred, count in stats['predicate_counts'].items():
+        print(f"    {pred}: {count}")
+    
+    return builder.to_dataframe()
+
+
+if __name__ == "__main__":
+    from .config import TRIPLES_WORDNET_FILE
+    
+    # Build triples
+    df = build_triples_from_wordnet(TRIPLES_WORDNET_FILE)
+    print(f"\nSample triples:")
+    print(df.head(10))

@@ -1,0 +1,19 @@
+# Core Dependencies
+nltk>=3.8.1
+pandas>=2.0.0
+numpy>=1.24.0
+
+# Embeddings and Indexing
+sentence-transformers>=2.2.0
+faiss-cpu>=1.7.4
+
+# Visualization
+pyvis>=0.3.2
+networkx>=3.1
+matplotlib>=3.7.0
+
+# Data Export
+pyarrow>=12.0.0
+
+# Utilities
+tqdm>=4.65.0

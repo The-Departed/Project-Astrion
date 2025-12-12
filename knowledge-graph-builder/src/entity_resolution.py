@@ -1,0 +1,266 @@
+"""
+Entity Resolution Module.
+Performs entity resolution and canonicalization to merge synonymous entities.
+"""
+
+from typing import Dict, List, Set, Tuple
+from dataclasses import dataclass
+import pandas as pd
+from pathlib import Path
+import json
+from collections import defaultdict
+
+from .normalizer import TextNormalizer, SynsetNormalizer
+from .wordnet_loader import WordNetLoader, Synset
+from .config import NODE_COLUMNS
+
+
+@dataclass
+class CanonicalNode:
+    """Represents a canonicalized entity node."""
+    canonical_id: str
+    aliases: List[str]
+    definition: str
+    pos_tag: str
+    source_ids: List[str]
+    metadata: Dict
+    
+    def to_dict(self) -> Dict:
+        """Convert to dictionary representation."""
+        return {
+            "canonical_id": self.canonical_id,
+            "aliases": json.dumps(self.aliases),
+            "definition": self.definition,
+            "pos_tag": self.pos_tag,
+            "source_ids": json.dumps(self.source_ids),
+            "metadata_json": json.dumps(self.metadata)
+        }
+
+
+class EntityResolver:
+    """Resolves and canonicalizes entities from multiple synsets."""
+    
+    def __init__(self, wordnet_loader: WordNetLoader):
+        """
+        Initialize entity resolver.
+        
+        Args:
+            wordnet_loader: Loaded WordNet data
+        """
+        self.loader = wordnet_loader
+        self.text_normalizer = TextNormalizer()
+        self.synset_normalizer = SynsetNormalizer()
+        self.canonical_nodes: Dict[str, CanonicalNode] = {}
+        self.synset_to_canonical: Dict[str, str] = {}
+    
+    def resolve_entities(self) -> Dict[str, CanonicalNode]:
+        """
+        Perform entity resolution on all loaded synsets.
+        
+        Returns:
+            Dictionary mapping canonical IDs to CanonicalNode objects
+        """
+        print("Performing entity resolution and canonicalization...")
+        
+        # Group synsets by normalized lemma
+        lemma_groups = self._group_by_lemma()
+        
+        print(f"  Found {len(lemma_groups)} unique lemma groups")
+        
+        # Create canonical nodes from groups
+        for idx, (normalized_lemma, synset_ids) in enumerate(lemma_groups.items()):
+            if idx % 1000 == 0:
+                print(f"  Processing group {idx}/{len(lemma_groups)}...")
+            
+            self._create_canonical_node(normalized_lemma, synset_ids)
+        
+        print(f"✓ Created {len(self.canonical_nodes)} canonical nodes")
+        return self.canonical_nodes
+    
+    def _group_by_lemma(self) -> Dict[str, List[str]]:
+        """
+        Group synsets by their primary normalized lemma.
+        
+        Returns:
+            Dictionary mapping normalized lemmas to synset ID lists
+        """
+        lemma_groups = defaultdict(list)
+        
+        for synset_id, synset in self.loader.synsets.items():
+            # Get primary lemma (first one, typically most common)
+            if synset.lemmas:
+                primary_lemma = synset.lemmas[0]
+                normalized = self.text_normalizer.normalize_entity_name(primary_lemma)
+                
+                # Create compound key with POS to avoid merging different word types
+                key = f"{normalized}_{synset.pos}"
+                lemma_groups[key].append(synset_id)
+        
+        return dict(lemma_groups)
+    
+    def _create_canonical_node(self, lemma_key: str, synset_ids: List[str]) -> None:
+        """
+        Create a canonical node from a group of synsets.
+        
+        Args:
+            lemma_key: Normalized lemma key (includes POS)
+            synset_ids: List of synset IDs in this group
+        """
+        # Extract POS from key
+        parts = lemma_key.rsplit('_', 1)
+        normalized_lemma = parts[0]
+        pos = parts[1] if len(parts) > 1 else 'n'
+        
+        # Collect all lemmas and definitions
+        all_lemmas = []
+        definitions = []
+        
+        for synset_id in synset_ids:
+            synset = self.loader.get_synset(synset_id)
+            if synset:
+                all_lemmas.extend(synset.lemmas)
+                if synset.definition:
+                    definitions.append(synset.definition)
+        
+        # Normalize and deduplicate aliases
+        normalized_lemmas = self.synset_normalizer.normalize_lemma_list(all_lemmas)
+        unique_aliases = list(dict.fromkeys(normalized_lemmas))  # Preserve order
+        
+        # Choose best definition (longest, most descriptive)
+        if definitions:
+            best_definition = max(definitions, key=len)
+        else:
+            best_definition = f"A {pos} in WordNet"
+        
+        # Create canonical ID
+        canonical_id = self.text_normalizer.create_canonical_id(normalized_lemma, prefix="cn")
+        
+        # If multiple synsets, append POS to ensure uniqueness
+        if len(synset_ids) > 1 or canonical_id in self.canonical_nodes:
+            canonical_id = f"{canonical_id}_{pos}"
+        
+        # Create canonical node
+        canonical_node = CanonicalNode(
+            canonical_id=canonical_id,
+            aliases=unique_aliases,
+            definition=best_definition,
+            pos_tag=pos,
+            source_ids=synset_ids,
+            metadata={
+                "num_merged_synsets": len(synset_ids),
+                "original_lemma_count": len(all_lemmas),
+                "unique_alias_count": len(unique_aliases)
+            }
+        )
+        
+        self.canonical_nodes[canonical_id] = canonical_node
+        
+        # Update mapping
+        for synset_id in synset_ids:
+            self.synset_to_canonical[synset_id] = canonical_id
+    
+    def get_canonical_id(self, synset_id: str) -> str:
+        """
+        Get canonical ID for a synset ID.
+        
+        Args:
+            synset_id: WordNet synset ID
+        
+        Returns:
+            Canonical ID
+        """
+        return self.synset_to_canonical.get(synset_id, synset_id)
+    
+    def to_dataframe(self) -> pd.DataFrame:
+        """
+        Convert canonical nodes to pandas DataFrame.
+        
+        Returns:
+            DataFrame with canonical node data
+        """
+        data = [node.to_dict() for node in self.canonical_nodes.values()]
+        df = pd.DataFrame(data, columns=NODE_COLUMNS)
+        return df
+    
+    def save_canonical_nodes(self, output_path: Path) -> None:
+        """
+        Save canonical nodes to TSV file.
+        
+        Args:
+            output_path: Path to output TSV file
+        """
+        df = self.to_dataframe()
+        df.to_csv(output_path, sep='\t', index=False, encoding='utf-8')
+        print(f"✓ Saved {len(self.canonical_nodes)} canonical nodes to {output_path}")
+    
+    def save_mapping(self, output_path: Path) -> None:
+        """
+        Save synset-to-canonical mapping to JSON file.
+        
+        Args:
+            output_path: Path to output JSON file
+        """
+        with open(output_path, 'w', encoding='utf-8') as f:
+            json.dump(self.synset_to_canonical, f, indent=2)
+        
+        print(f"✓ Saved synset-to-canonical mapping to {output_path}")
+    
+    def get_statistics(self) -> Dict:
+        """
+        Get statistics about entity resolution.
+        
+        Returns:
+            Dictionary with statistics
+        """
+        stats = {
+            "total_canonical_nodes": len(self.canonical_nodes),
+            "total_source_synsets": len(self.synset_to_canonical),
+            "avg_synsets_per_node": len(self.synset_to_canonical) / len(self.canonical_nodes) if self.canonical_nodes else 0,
+        }
+        
+        # Count nodes by POS
+        pos_counts = defaultdict(int)
+        for node in self.canonical_nodes.values():
+            pos_counts[node.pos_tag] += 1
+        
+        stats["pos_distribution"] = dict(pos_counts)
+        
+        # Count aliases
+        total_aliases = sum(len(node.aliases) for node in self.canonical_nodes.values())
+        stats["total_aliases"] = total_aliases
+        stats["avg_aliases_per_node"] = total_aliases / len(self.canonical_nodes) if self.canonical_nodes else 0
+        
+        return stats
+
+
+if __name__ == "__main__":
+    from .config import NODES_CANONICALIZED_FILE, PROCESSED_DATA_DIR
+    
+    # Load WordNet
+    print("Loading WordNet...")
+    loader = WordNetLoader()
+    loader.load_all_synsets()
+    
+    # Perform entity resolution
+    resolver = EntityResolver(loader)
+    resolver.resolve_entities()
+    
+    # Save results
+    resolver.save_canonical_nodes(NODES_CANONICALIZED_FILE)
+    resolver.save_mapping(PROCESSED_DATA_DIR / "synset_to_canonical_mapping.json")
+    
+    # Print statistics
+    stats = resolver.get_statistics()
+    print("\nEntity Resolution Statistics:")
+    for key, value in stats.items():
+        if key != "pos_distribution":
+            print(f"  {key}: {value}")
+    
+    print("\n  POS Distribution:")
+    for pos, count in stats["pos_distribution"].items():
+        print(f"    {pos}: {count}")
+    
+    # Show example
+    print("\nExample canonical nodes:")
+    df = resolver.to_dataframe()
+    print(df.head())
