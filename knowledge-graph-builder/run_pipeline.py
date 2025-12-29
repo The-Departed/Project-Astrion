@@ -17,6 +17,7 @@ import argparse
 import time
 from pathlib import Path
 import sys
+import gc
 
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
@@ -25,6 +26,8 @@ from src.config import (
     ensure_directories,
     TRIPLES_WORDNET_FILE,
     TRIPLES_FRAMENET_FILE,
+    TRIPLES_ATOMIC_FILE,
+    NODES_CANONICALIZED_FILE,
     NODES_CANONICALIZED_FILE,
     TRIPLES_ENRICHED_FILE,
     NODE_EMBEDDINGS_FILE,
@@ -34,7 +37,8 @@ from src.config import (
 )
 from src.wordnet_loader import WordNetLoader
 from src.loaders.framenet_loader import FrameNetLoader
-from src.triple_builder import TripleBuilder, FrameNetTripleBuilder
+from src.loaders.atomic_loader import AtomicLoader
+from src.triple_builder import TripleBuilder, FrameNetTripleBuilder, AtomicTripleBuilder
 from src.entity_resolution import EntityResolver
 from src.enricher import TripleEnricher, NodeTextGenerator
 from src.embedder import NodeEmbedder
@@ -61,7 +65,9 @@ class KGPipeline:
         
         # Data storage
         self.wordnet_loader = None
+        self.wordnet_loader = None
         self.framenet_loader = None
+        self.atomic_loader = None
         self.entity_resolver = None
         self.triples_df = None
         self.enriched_df = None
@@ -199,13 +205,61 @@ class KGPipeline:
         )
         
         return duration
+        return duration
     
+    def stage_1_load_atomic(self) -> float:
+        """Stage 1 (ATOMIC): Load ATOMIC data."""
+        def load():
+            self.atomic_loader = AtomicLoader()
+            events = self.atomic_loader.load_all_events()
+            return events
+        
+        events, duration = self.run_stage("1. Load ATOMIC", load)
+        
+        self.metrics.record_stage_metrics(
+            "atomic_loading",
+            input_count=0,
+            output_count=len(events),
+            duration_seconds=duration
+        )
+        
+        return duration
+
+    def stage_2_build_atomic(self) -> float:
+        """Stage 2 (ATOMIC): Build triples from events."""
+        def build():
+            builder = AtomicTripleBuilder(self.atomic_loader)
+            triples = builder.build_all_triples()
+            builder.save_triples(TRIPLES_ATOMIC_FILE)
+            
+            if self.source == "atomic":
+                self.triples_df = builder.to_dataframe()
+                
+            # Clear builder memory
+            del builder.triples
+            del builder
+            gc.collect()
+            
+            return triples
+        
+        triples, duration = self.run_stage("2. Build ATOMIC Triples", build)
+        
+        self.metrics.record_stage_metrics(
+            "atomic_triple_building",
+            input_count=len(self.atomic_loader.events),
+            output_count=len(triples),
+            duration_seconds=duration
+        )
+        
+        return duration
     def stage_3_canonicalize_entities(self) -> float:
         """Stage 3: Entity resolution and canonicalization."""
         def canonicalize():
             self.entity_resolver = EntityResolver(self.wordnet_loader)
             if self.framenet_loader:
                 self.entity_resolver.register_framenet_loader(self.framenet_loader)
+            if self.atomic_loader:
+                self.entity_resolver.register_atomic_loader(self.atomic_loader)
             
             canonical_nodes = self.entity_resolver.resolve_entities()
             self.entity_resolver.save_canonical_nodes(NODES_CANONICALIZED_FILE)
@@ -230,6 +284,8 @@ class KGPipeline:
             input_count += len(self.wordnet_loader.synsets)
         if self.framenet_loader:
             input_count += len(self.framenet_loader.frames)
+        if self.atomic_loader:
+            input_count += len(self.atomic_loader.events)
             
         self.metrics.record_stage_metrics(
             "entity_resolution",
@@ -242,7 +298,18 @@ class KGPipeline:
     
     def stage_4_enrich_triples(self) -> float:
         """Stage 4: Enrich triples with canonical IDs and descriptions."""
+        import pandas as pd
         def enrich():
+            # Reload triples if cleared for memory
+            if self.triples_df is None:
+                merged_path = PROCESSED_DATA_DIR / "triples_cskg_merged.tsv"
+                if merged_path.exists():
+                     self.log(f"Reloading triples from {merged_path} for enrichment...")
+                     self.triples_df = pd.read_csv(merged_path, sep='\t')
+                else:
+                     self.log("Error: Triples file not found for enrichment.")
+                     return pd.DataFrame()
+            
             enricher = TripleEnricher(self.entity_resolver)
             self.enriched_df = enricher.enrich_triples(self.triples_df)
             enricher.save_enriched_triples(self.enriched_df, TRIPLES_ENRICHED_FILE)
@@ -273,6 +340,16 @@ class KGPipeline:
     def stage_5_generate_embeddings(self) -> float:
         """Stage 5: Generate embeddings for nodes."""
         def embed():
+            # Check if embeddings already exist
+            if NODE_EMBEDDINGS_FILE.exists() and NODE_ID_MAP_FILE.exists():
+                self.log(f"Embeddings found at {NODE_EMBEDDINGS_FILE}. Skipping generation.")
+                self.embedder = NodeEmbedder()
+                # Load existing embeddings (mock or real load if needed for indexing)
+                # For indexing (Stage 6), we need the embeddings in memory.
+                # So we must load them.
+                self.embedder.load_embeddings(NODE_EMBEDDINGS_FILE, NODE_ID_MAP_FILE)
+                return self.embedder.embeddings
+
             self.embedder = NodeEmbedder()
             self.embedder.embed_nodes(self.node_texts, show_progress=True)
             self.embedder.save_embeddings(NODE_EMBEDDINGS_FILE, NODE_ID_MAP_FILE)
@@ -381,6 +458,13 @@ class KGPipeline:
         """Stage Merge: Merge triples from all sources."""
         import pandas as pd
         def merge():
+            # Optimization: If running single source and triples already in memory, use them
+            if self.source in ["framenet", "atomic"] and self.triples_df is not None and not self.triples_df.empty:
+                self.log(f"Using {len(self.triples_df)} existing triples from memory, skipping merge reload.")
+                merged_path = PROCESSED_DATA_DIR / "triples_cskg_merged.tsv"
+                self.triples_df.to_csv(merged_path, sep='\t', index=False, encoding='utf-8')
+                return self.triples_df
+
             dfs = []
             
             # WordNet
@@ -393,18 +477,28 @@ class KGPipeline:
                 fn_df = pd.read_csv(TRIPLES_FRAMENET_FILE, sep='\t')
                 dfs.append(fn_df)
                 
+            # ATOMIC
+            if self.source in ["atomic", "all"] and TRIPLES_ATOMIC_FILE.exists():
+                at_df = pd.read_csv(TRIPLES_ATOMIC_FILE, sep='\t')
+                dfs.append(at_df)
+                
             if not dfs:
                 self.log("No triples files found to merge.")
                 return pd.DataFrame()
                 
             merged_df = pd.concat(dfs, ignore_index=True)
+            num_sources = len(dfs)
+            
+            # Clear individual DFs
+            del dfs
+            gc.collect()
             
             # Save merged
             merged_path = PROCESSED_DATA_DIR / "triples_cskg_merged.tsv"
             merged_df.to_csv(merged_path, sep='\t', index=False, encoding='utf-8')
             
             self.triples_df = merged_df
-            self.log(f"✓ Merged {len(merged_df)} triples from {len(dfs)} sources")
+            self.log(f"✓ Merged {len(merged_df)} triples from {num_sources} sources")
             
             return merged_df
             
@@ -427,26 +521,37 @@ class KGPipeline:
             self.stage_1_load_wordnet()
         if self.source in ["framenet", "all"]:
             self.stage_1_load_framenet()
+        if self.source in ["atomic", "all"]:
+            self.stage_1_load_atomic()
             
         # 2. Build Triples
         if self.source in ["wordnet", "all"]:
             self.stage_2_build_triples()
         if self.source in ["framenet", "all"]:
             self.stage_2_build_framenet()
+        if self.source in ["atomic", "all"]:
+            self.stage_2_build_atomic()
             
         # Merge
         self.stage_merge_triples()
         
-        # Continue with common stages if we have triples
-        if self.triples_df is not None and not self.triples_df.empty:
-            self.stage_3_canonicalize_entities()
-            self.stage_4_enrich_triples()
-            self.stage_5_generate_embeddings()
-            self.stage_6_build_index()
-            self.stage_7_export_data()
-            self.stage_8_visualize()
-        else:
-            self.log("No triples to process. Stopping.")
+        # AGGRESSIVE MEMORY MANAGEMENT:
+        # Clear triples_df from memory before running canonicalization (which is memory intensive)
+        # We will reload it in Stage 4.
+        if self.triples_df is not None:
+             self.log("Clearing triples_df from memory to free space for canonicalization...")
+             self.triples_df = None
+             gc.collect()
+
+        # Run Canonicalization (Stage 3)
+        self.stage_3_canonicalize_entities()
+        
+        # Note: Stage 4 will reload triples_df
+        self.stage_4_enrich_triples()
+        self.stage_5_generate_embeddings()
+        self.stage_6_build_index()
+        self.stage_7_export_data()
+        self.stage_8_visualize()
         
         total_duration = time.time() - total_start
         

@@ -22,6 +22,7 @@ WORDNET_RAW_DIR = RAW_DATA_DIR / "wordnet"
 # Output files
 TRIPLES_WORDNET_FILE = PROCESSED_DATA_DIR / "triples_wordnet.tsv"
 TRIPLES_FRAMENET_FILE = PROCESSED_DATA_DIR / "triples_framenet.tsv"
+TRIPLES_ATOMIC_FILE = PROCESSED_DATA_DIR / "triples_atomic.tsv"
 NODES_CANONICALIZED_FILE = PROCESSED_DATA_DIR / "nodes_canonicalized.tsv"
 TRIPLES_ENRICHED_FILE = PROCESSED_DATA_DIR / "triples_enriched.tsv"
 NODE_EMBEDDINGS_FILE = EMBEDDINGS_DIR / "node_embeddings.npy"
@@ -60,8 +61,9 @@ NODE_COLUMNS = [
     "metadata_json"
 ]
 
-# Predicate mappings (WordNet → Canonical)
+# Predicate mappings (Source → Canonical)
 PREDICATE_MAPPING: Dict[str, str] = {
+    # WordNet
     "hypernym": "IsA",
     "hyponym": "ChildOf",
     "meronym": "PartOf",
@@ -77,7 +79,20 @@ PREDICATE_MAPPING: Dict[str, str] = {
     "derivationally_related_form": "DerivedFrom",
     "entailment": "Entails",
     "cause": "Causes",
-    "attribute": "HasAttribute"
+    "attribute": "HasAttribute",
+    # FrameNet
+    "HasRole": "HasRole",
+    "EvokedBy": "EvokedBy",
+    # ATOMIC
+    "xIntent": "HasIntent",
+    "xNeed": "Requires",
+    "xAttr": "HasAttribute",
+    "xEffect": "Causes",
+    "xReact": "HasReaction",
+    "xWant": "Wants",
+    "oEffect": "Causes",
+    "oReact": "HasReaction",
+    "oWant": "Wants"
 }
 
 # Provenance information

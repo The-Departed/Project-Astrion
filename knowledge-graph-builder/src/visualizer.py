@@ -38,7 +38,8 @@ class GraphVisualizer:
     def _build_node_info(self) -> None:
         """Build node information lookup from nodes DataFrame."""
         for _, node in self.nodes_df.iterrows():
-            node_id = node['canonical_id']
+            # CAST TO STRING TO PREVENT NUMPY INT ISSUES
+            node_id = str(node['canonical_id'])
             self.node_info[node_id] = {
                 'label': node.get('aliases', node_id),
                 'definition': node.get('definition', ''),
@@ -132,13 +133,15 @@ class GraphVisualizer:
         
         # Add nodes
         for node_id in nodes_to_include:
+            # CAST TO STRING
+            node_id_str = str(node_id)
             label = self._get_node_label(node_id)
             definition = self._get_node_definition(node_id)
             
             # Color by distance from root
             color = "#FF6B6B" if node_id == root_node else "#4ECDC4"
             
-            net.add_node(node_id, label=label, title=definition, color=color)
+            net.add_node(node_id_str, label=label, title=definition, color=color)
         
         # Add edges
         edge_count = 0
@@ -148,7 +151,8 @@ class GraphVisualizer:
             pred = triple['predicate']
             
             if subj in nodes_to_include and obj in nodes_to_include:
-                net.add_edge(subj, obj, label=pred, title=pred)
+                # CAST TO STRING
+                net.add_edge(str(subj), str(obj), label=pred, title=pred)
                 edge_count += 1
         
         # Save
@@ -211,25 +215,28 @@ class GraphVisualizer:
     
     def _get_node_label(self, node_id: str) -> str:
         """Get display label for node."""
-        if node_id in self.node_info:
-            label = self.node_info[node_id]['label']
+        node_id_str = str(node_id)
+        if node_id_str in self.node_info:
+            label = self.node_info[node_id_str]['label']
             if isinstance(label, str):
                 try:
                     import json
                     aliases = json.loads(label)
-                    return aliases[0] if aliases else node_id
+                    return aliases[0] if aliases else node_id_str
                 except:
                     return label
             return str(label)
         
         # Default: use node ID
-        return node_id.split(':')[-1]
+        return node_id_str.split(':')[-1]
     
     def _get_node_definition(self, node_id: str) -> str:
         """Get definition for node."""
-        if node_id in self.node_info:
-            return self.node_info[node_id].get('definition', node_id)
-        return node_id
+        node_id_str = str(node_id)
+        if node_id_str in self.node_info:
+            val = self.node_info[node_id_str].get('definition', node_id_str)
+            return str(val)
+        return node_id_str
     
     def plot_predicate_distribution(self, output_path: str = "predicate_dist.png") -> None:
         """

@@ -49,6 +49,7 @@ class EntityResolver:
         """
         self.wordnet_loader = wordnet_loader
         self.framenet_loader = None
+        self.atomic_loader = None
         
         self.text_normalizer = TextNormalizer()
         self.synset_normalizer = SynsetNormalizer()
@@ -58,6 +59,10 @@ class EntityResolver:
     def register_framenet_loader(self, loader) -> None:
         """Register FrameNet loader."""
         self.framenet_loader = loader
+        
+    def register_atomic_loader(self, loader) -> None:
+        """Register ATOMIC loader."""
+        self.atomic_loader = loader
     
     def resolve_entities(self) -> Dict[str, CanonicalNode]:
         """
@@ -116,6 +121,23 @@ class EntityResolver:
                     # key = f"{normalized}_frame"
                     # Let's use 'n' to see if it merges with nouns.
                     lemma_groups[key].append(frame_id)
+                    
+        if self.atomic_loader:
+             # Iterate through all indexed nodes (subjects and objects)
+             for event_id, event in self.atomic_loader.event_map.items():
+                 # For ATOMIC, 'event.event' contains the text representation
+                 if event.event:
+                     text = event.event
+                     normalized = self.text_normalizer.normalize_entity_name(text)
+                     
+                     # Atomic nodes are typically events or short phrases.
+                     # We'll use '_event' suffix or just keep 'atomic'
+                     # To allow merging, if it's a simple phrase, maybe we should treat as 'n'?
+                     # But "PersonX pays bill" is definitely not a noun synset.
+                     # Let's use a distinct POS/Tag for now to avoid bad merges.
+                     key = f"{normalized}_event"
+                     
+                     lemma_groups[key].append(event_id)
         
         return dict(lemma_groups)
     
@@ -152,6 +174,15 @@ class EntityResolver:
                     all_lemmas.append(frame.name)
                     if frame.definition:
                         definitions.append(frame.definition)
+            
+            # Check ATOMIC
+            if self.atomic_loader:
+                event = self.atomic_loader.get_event(synset_id)
+                if event:
+                    all_lemmas.append(event.event)
+                    # Use category as pseudo-definition if needed, but usually empty definition
+                    if event.category and event.category != "node":
+                         definitions.append(f"ATOMIC event of type {event.category}")
         
         # Normalize and deduplicate aliases
         normalized_lemmas = self.synset_normalizer.normalize_lemma_list(all_lemmas)

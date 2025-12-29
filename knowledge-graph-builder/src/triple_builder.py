@@ -247,6 +247,7 @@ def build_triples_from_wordnet(output_path: Path) -> pd.DataFrame:
 # ---------------------------------------------------------------------
 
 from .loaders.framenet_loader import FrameNetLoader, Frame
+from .loaders.atomic_loader import AtomicLoader, AtomicEvent
 
 class FrameNetTripleBuilder:
     """Builds knowledge graph triples from FrameNet frames."""
@@ -324,6 +325,86 @@ class FrameNetTripleBuilder:
                 metadata=metadata.copy()
             )
             self.triples.append(triple)
+
+    def to_dataframe(self) -> pd.DataFrame:
+        """Convert triples to pandas DataFrame."""
+        data = [triple.to_dict() for triple in self.triples]
+        df = pd.DataFrame(data, columns=TRIPLE_COLUMNS)
+        return df
+    
+    def save_triples(self, output_path: Path) -> None:
+        """Save triples to TSV file."""
+        df = self.to_dataframe()
+        df.to_csv(output_path, sep='\t', index=False, encoding='utf-8')
+        print(f"✓ Saved {len(self.triples)} triples to {output_path}")
+
+
+# ---------------------------------------------------------------------
+# EXTENSION: ATOMIC Triple Builder
+# ---------------------------------------------------------------------
+
+class AtomicTripleBuilder:
+    """Builds knowledge graph triples from ATOMIC events."""
+    
+    def __init__(self, atomic_loader: AtomicLoader):
+        """
+        Initialize ATOMIC triple builder.
+        
+        Args:
+            atomic_loader: Loaded ATOMIC data
+        """
+        self.loader = atomic_loader
+        self.triples: List[Triple] = []
+    
+    def build_all_triples(self) -> List[Triple]:
+        """
+        Build triples from all loaded events.
+        
+        Returns:
+            List of Triple objects
+        """
+        print("Building triples from ATOMIC events...")
+        
+        events = self.loader.events
+        total = len(events)
+        
+        for idx, event in enumerate(events):
+            if idx % 10000 == 0:
+                print(f"  Processing {idx}/{total} events...")
+            
+            self._build_event_triples(event)
+        
+        print(f"✓ Built {len(self.triples)} triples from ATOMIC")
+        return self.triples
+    
+    def _build_event_triples(self, event: AtomicEvent) -> None:
+        """
+        Build triple for a single event.
+        
+        Args:
+            event: AtomicEvent object
+        """
+        # We only build triples for relational events, not dummy node entries
+        if event.category == "node":
+            return
+            
+        metadata = {
+            "source": "atomic",
+            "timestamp": datetime.utcnow().isoformat(),
+            "original_event": event.event,
+            "target_text": event.target,
+            "split": event.split
+        }
+        
+        triple = Triple(
+            subject=event.id,
+            predicate=event.category, # e.g. xIntent
+            object=event.object_id,
+            source="atomic",
+            confidence=1.0,
+            metadata=metadata
+        )
+        self.triples.append(triple)
 
     def to_dataframe(self) -> pd.DataFrame:
         """Convert triples to pandas DataFrame."""
