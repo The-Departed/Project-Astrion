@@ -1,91 +1,62 @@
-# WordNet Knowledge Graph Pipeline
+# Project Astrion: Consolidated Commonsense Knowledge Graph (CSKG)
 
-## PHASE I: Ingestion & Structure
-*This phase handles the raw extraction of data and the initial construction of the graph structure.*
+## 📌 Project Overview
+**Project Astrion** is a neuro-symbolic AI initiative designed to build a unified, high-quality Commonsense Knowledge Graph (CSKG). It integrates multiple disparate knowledge sources into a single, canonicalized, and vectorized graph structure to support advanced reasoning tasks.
 
-### 2. WordNet Loading Module
-**File:** `wordnet_loader.py`
-- **Core Task:** Load WordNet synsets and extract key attributes:
-  - Synset lemma names
-  - Gloss / Definition
-  - Relations: Hypernyms, Hyponyms, Meronyms, Holonyms
-- **Node Identity:** Represent each synset as a node with a unique ID (e.g., `wn:00001740-n`).
+The core pipeline is located in the **`knowledge-graph-builder/`** directory.
 
-### 3. Parse & Normalize (Triple Builder)
-**File:** `triple_builder.py`
-- **Core Task:** Convert synsets into the common triple format.
-  - Example: `(synset_id, "IsA", hypernym_id)`
-  - Example: `(synset_id, "HasPart", meronym_id)`
-- **Schema:** `subject | predicate | object | source | confidence | metadata_json`
-- **Output:** `data/processed/triples_wordnet.tsv`
+## 🧠 Knowledge Sources
+The system currently integrates the following foundational datasets:
 
-### 4. Predicate & Type Mapping
-**File:** `predicate_mapper.py`
-- **Core Task:** Map WordNet-specific relations to global graph predicates using a stored dictionary.
-> **Mapping Rules:**
-> - Hypernym → **IsA**
-> - Hyponym → **IsA** (inverse) or **ChildOf**
-> - Meronym → **PartOf**
-> - Holonym → **PartOf** (inverse)
+1.  **WordNet** (Lexical Taxonomy)
+    *   *Role*: Provides the backbone taxonomic hierarchy (`IsA`, `PartOf`).
+    *   *Status*: Fully Integrated.
 
----
+2.  **FrameNet** (Semantic Frames)
+    *   *Role*: Defines complex semantic structures, roles, and events (`HasRole`, `EvokedBy`).
+    *   *Status*: Fully Integrated.
 
-## PHASE II: Refinement & Enrichment
-*This phase cleans the data, merges duplicates, and prepares textual data for embedding.*
+3.  **ATOMIC** (Inferential Commonsense)
+    *   *Role*: Provides if-then reasoning rules about causes, effects, and mental states (`Causes`, `HasIntent`, `Wants`).
+    *   *Status*: Fully Integrated.
 
-### 5. Entity Resolution & Canonicalization
-**File:** `entity_resolution.py`
-- **Core Task:** Merge synsets that share identical lemma groups (e.g., *sofa* vs. *couch*).
-- **Processing:** Lowercase, lemmatize, and remove punctuation.
-- **Data Maintenance:**
-  - `canonical_id`
-  - `aliases`
-  - `merge_history`
-- **Output:** `data/processed/nodes_canonicalized.tsv`
+4.  **ConceptNet** (General Commonsense)
+    *   *Role*: Large-scale general knowledge graph connecting concepts with weighted relations (`RelatedTo`, `UsedFor`).
+    *   *Status*: Fully Integrated (English subset).
 
-### 6. Description Enrichment
-**File:** `enricher.py`
-- **Core Task:** Enrich canonical nodes with detailed textual descriptions.
-- **Action:** Add gloss/definition and create a **combined textual field** (optimized for the embedding step).
+## 🏗️ Architecture
 
-### 9. Provenance & Metadata
-**File:** `provenance.py`
-- **Core Task:** Attach tracking data to every triple.
-- **Fields Added:**
-  - `source = "wordnet"`
-  - `extraction_method = "nltk.wordnet"`
-  - `timestamp`
-  - `version`
-- **Action:** Merge this metadata into the primary TSV.
+The pipeline follows a multi-stage process:
 
----
+### Phase I: Ingestion & Normalization
+*   **Loaders**: Dedicated modules (`src/loaders/`) to download and parse raw data from each source.
+*   **Triple Building**: Converters to normalize source-specific data into a standard Triple format (`subject`, `predicate`, `object`, `confidence`).
+*   **Predicate Mapping**: Maps varied relation strings (e.g., `hypernym`, `xIntent`, `/r/RelatedTo`) to a shared canonical vocabulary (`IsA`, `HasIntent`, `RelatedTo`).
 
-## PHASE III: Vectorization & Access
-*This phase converts text to math (vectors) and builds the search engine.*
+### Phase II: Canonicalization & Enrichment
+*   **Entity Resolution**: Merges synonymous nodes across sources (e.g., linking WordNet's "dog.n.01" with ConceptNet's "/c/en/dog") into **Canonical Nodes**.
+*   **Enrichment**: Augments nodes with definitions and glosses from all available sources to create rich textual representations.
 
-### 7. Embedding Generator
-**File:** `embedder.py`
-- **Model:** `SentenceTransformer('all-mpnet-base-v2')`
-- **Core Task:** Generate vector embeddings for every canonical node based on the enriched text field.
-- **Output:** `data/processed/embeddings/node_embeddings.npy`
+### Phase III: Vectorization
+*   **Embeddings**: Generates 768-dimensional dense vectors for every node using `all-mpnet-base-v2` (Sentence-BERT).
+*   **Indexing**: Builds a FAISS index for millisecond-latency similarity search.
 
-### 8. Indexing & Fast Lookup
-**File:** `indexer.py`
-- **Core Task:** Build a FAISS index (Flat or IVF) for high-speed retrieval.
-- **Storage:** `data/processed/embeddings/faiss_index.bin`
-- **API Functions:**
-  1. `search_by_text(query: str)` → Returns top-k nodes (uses SBERT to embed query first).
-  2. `search_by_embedding(embedding)` → Returns nearest neighbors.
+### Phase IV: Deployment
+*   **Export**: Outputs data in TSV, JSON-LD, and Parquet formats.
+*   **Visualizations**: Generates interactive PyVis subgraphs for exploration.
 
----
+## 🚀 Getting Started
 
-## PHASE IV: Deployment
-*This phase exports the graph for external usage.*
+Navigate to the builder directory to run the pipeline:
 
-### 10. Export Formats
-**File:** `exporter.py`
-- **Core Task:** Export the final graph into standard formats and provide loader utilities for downstream tasks.
-- **Supported Formats:**
-  - **TSV Triples** (Primary)
-  - **JSON-LD** (Web semantic standard)
-  - **Parquet** (Efficient binary storage)
+```bash
+cd knowledge-graph-builder
+python run_pipeline.py --all --verbose
+```
+
+For detailed documentation, please refer to [knowledge-graph-builder/README.md](knowledge-graph-builder/README.md).
+
+## 🔮 Future Roadmap
+*   **Sources**: Wikidata, Visual Genome, Roget's Thesaurus.
+*   **Reasoning**: Graph Neural Networks (GNN) for link prediction.
+*   **Validation**: Automated consistency checking and conflict resolution.

@@ -1,10 +1,14 @@
-# Knowledge Graph Builder - WordNet Edition
+# Knowledge Graph Builder - CSKG Edition
 
-A modular, scalable pipeline for constructing a WordNet-based Knowledge Graph with canonicalization, enrichment, embeddings, and fast indexing.
+A modular, scalable pipeline for constructing a Consolidated Knowledge Graph (CSKG) by integrating WordNet, FrameNet, ATOMIC, and ConceptNet, featuring canonicalization, enrichment, embeddings, and fast indexing.
 
 ## 🎯 Project Overview
 
-This is **Stage 1** of a larger neuro-symbolic video reasoning system. It builds the infrastructure for Knowledge Graph construction using WordNet as the initial source, with plans to integrate FrameNet, ConceptNet, Atomic, Wikidata, and Visual Genome.
+This is **Stage 1** of a larger neuro-symbolic video reasoning system. It builds the infrastructure for Knowledge Graph construction by merging multiple common sense knowledge sources:
+*   **WordNet**: Taxonomic and lexical relations.
+*   **FrameNet**: Semantic frames and roles.
+*   **ATOMIC**: Commonsense reasoning (intent, effect, reaction).
+*   **ConceptNet**: General commonsense knowledge (English subset).
 
 ## 📁 Project Structure
 
@@ -12,32 +16,39 @@ This is **Stage 1** of a larger neuro-symbolic video reasoning system. It builds
 knowledge-graph-builder/
 ├── data/
 │   ├── raw/
-│   │   └── wordnet/                    # Raw WordNet data (downloaded via NLTK)
+│   │   ├── wordnet/                    # Downloaded via NLTK
+│   │   ├── framenet/                   # Downloaded via NLTK
+│   │   ├── atomic/                     # Downloaded from AI2
+│   │   └── conceptnet/                 # ConceptNet CSV (gzipped)
 │   └── processed/
-│       ├── triples_wordnet.tsv         # Raw WordNet triples
-│       ├── nodes_canonicalized.tsv     # Canonicalized node definitions
+│       ├── triples_cskg_merged.tsv     # Merged triples from all sources
+│       ├── nodes_canonicalized.tsv     # Canonicalized entity definitions
 │       ├── triples_enriched.tsv        # Enriched triples with metadata
 │       └── embeddings/
 │           ├── node_embeddings.npy     # SBERT embeddings for nodes
 │           └── faiss_index.bin         # FAISS index for fast retrieval
 ├── src/
+│   ├── loaders/                        # Data loaders
+│   │   ├── wordnet_loader.py
+│   │   ├── framenet_loader.py
+│   │   ├── atomic_loader.py
+│   │   └── conceptnet_loader.py
 │   ├── config.py                       # Configuration and paths
-│   ├── wordnet_loader.py               # WordNet data loader
-│   ├── triple_builder.py               # Triple generation from synsets
-│   ├── normalizer.py                   # Text normalization utilities
-│   ├── predicate_mapper.py             # Schema alignment for predicates
-│   ├── entity_resolution.py            # Entity canonicalization
-│   ├── enricher.py                     # Triple enrichment with descriptions
-│   ├── embedder.py                     # Embedding generation with SBERT
-│   ├── indexer.py                      # FAISS indexing and search
-│   ├── provenance.py                   # Metadata and provenance tracking
-│   ├── exporter.py                     # Multi-format export utilities
-│   └── visualizer.py                   # Graph visualization
+│   ├── triple_builder.py               # Triple generation logic
+│   ├── normalizer.py                   # Text normalization
+│   ├── predicate_mapper.py             # Schema alignment
+│   ├── entity_resolution.py            # Global entity canonicalization
+│   ├── enricher.py                     # Description generation
+│   ├── embedder.py                     # SBERT embedding generation
+│   ├── indexer.py                      # FAISS indexing
+│   ├── provenance.py                   # Metadata tracking
+│   ├── exporter.py                     # Export utilities
+│   └── visualizer.py                   # PyVis visualization
 ├── notebooks/
-│   └── exploration.ipynb               # Interactive exploration notebook
-├── requirements.txt                    # Python dependencies
+│   └── exploration.ipynb               # Interactive exploration
+├── requirements.txt                    # Dependencies
 ├── README.md                           # This file
-└── run_pipeline.py                     # Pipeline orchestrator
+└── run_pipeline.py                     # Main orchestrator
 ```
 
 ## 🚀 Quick Start
@@ -51,160 +62,102 @@ python -m venv venv
 # Activate (Windows)
 .\venv\Scripts\activate
 
-# Activate (Unix/MacOS)
-source venv/bin/activate
-
 # Install dependencies
 pip install -r requirements.txt
 ```
 
 ### 2. Run the Pipeline
 
+You can run the pipeline for specific sources or all sources at once.
+
+**Run All Sources (Recommended for full graph):**
 ```bash
-python run_pipeline.py
+python run_pipeline.py --all --verbose
 ```
 
-This will:
+**Run Single Source:**
+```bash
+python run_pipeline.py --source wordnet --verbose
+python run_pipeline.py --source framenet --verbose
+python run_pipeline.py --source atomic --verbose
+python run_pipeline.py --source conceptnet --verbose
+```
 
-- Download WordNet via NLTK
-- Extract synsets and relations
-- Build raw triples
-- Canonicalize nodes
-- Enrich triples with descriptions
-- Generate SBERT embeddings
-- Build FAISS index
-- Export in multiple formats
-- Generate visualization examples
+### 3. Pipeline Flow
 
-## 🔧 Pipeline Stages
+1.  **Load Data**: Downloads and loads raw data from specified sources.
+2.  **Build Triples**: Converts source-specific formats into standardized `Triple` objects.
+3.  **Merge**: Combines triples from all active sources into a single dataset.
+4.  **Entity Resolution**: Canonicalizes entities (e.g., merging synonyms, normalizing text).
+5.  **Enrichment**: Adds glosses/definitions to entities.
+6.  **Embeddings**: Generates dense vectors using `all-mpnet-base-v2`.
+7.  **Indexing**: Builds a FAISS index for fast retrieval.
+8.  **Export & Visualize**: Saves final artifacts and generates HTML graphs.
 
-### Stage 1: WordNet Loading
+## 🔧 Supported Sources
 
-- Downloads WordNet corpus via NLTK
-- Extracts synsets with lemmas, glosses, and relations
-- Generates unique IDs for each synset
+### WordNet
+*   **Relations**: Hypernym, Hyponym, Meronym, Holonym, etc.
+*   **Mapping**: Mapped to `IsA`, `PartOf`, `childOf`, etc.
 
-### Stage 2: Triple Building
+### FrameNet
+*   **Relations**: Frames, Frame Elements (Roles), Lexical Units.
+*   **Mapping**: `HasRole`, `EvokedBy`.
 
-- Converts synset relations to standardized triples
-- Supported relations: hypernym, hyponym, meronym, holonym
-- Output format: TSV with subject, predicate, object columns
+### ATOMIC
+*   **Relations**: 9 dimensions of commonsense reasoning (e.g., `xIntent`, `xEffect`).
+*   **Mapping**: `HasIntent`, `Causes`, `Wants`, `HasAttribute`, etc.
 
-### Stage 3: Predicate Mapping
-
-- Maps WordNet relations to canonical predicates:
-  - hypernym → IsA
-  - hyponym → ChildOf
-  - meronym → PartOf
-  - holonym → HasPart
-
-### Stage 4: Entity Resolution & Canonicalization
-
-- Merges synonymous synsets
-- Normalizes text (lowercase, lemmatization)
-- Maintains aliases and merge history
-
-### Stage 5: Enrichment
-
-- Adds textual descriptions (glosses) to nodes
-- Creates combined text fields for embedding generation
-
-### Stage 6: Embedding Generation
-
-- Uses SBERT (all-mpnet-base-v2)
-- Generates dense vector representations
-- Saves embeddings as NumPy arrays
-
-### Stage 7: Indexing
-
-- Builds FAISS index for fast similarity search
-- Supports text queries and embedding-based lookups
-- Provides top-k nearest neighbor retrieval
-
-### Stage 8: Provenance & Metadata
-
-- Tracks source information
-- Records extraction methods
-- Timestamps and versioning
-
-### Stage 9: Export
-
-- TSV (primary format)
-- JSON-LD (semantic web compatibility)
-- Parquet (efficient storage)
-
-### Stage 10: Visualization
-
-- Interactive HTML graphs with PyVis
-- Concept neighborhood exploration
-- Subgraph visualization
+### ConceptNet
+*   **Relations**: 30+ relational edges (English subset).
+*   **Mapping**: `RelatedTo`, `IsA`, `UsedFor`, `CapableOf`, etc.
+*   **Note**: Large dataset (1GB+ compressed), streamed during processing.
 
 ## 📊 Data Formats
 
-### Triple Format (TSV)
-
+### Merged Triples (TSV)
 ```
-subject    predicate    object    source    confidence    metadata_json
-wn:dog.n.01    IsA    wn:canine.n.01    wordnet    1.0    {"extraction_method": "nltk.wordnet"}
+subject            predicate    object             source       confidence
+wn:dog.n.01        IsA          wn:canine.n.01     wordnet      1.0
+fn:Commerce_buy    HasRole      fn:Commerce_buy.Buyer framenet   1.0
+atomic:event_hash  Causes       atomic:result_hash atomic       1.0
+/c/en/dog          RelatedTo    /c/en/pet          conceptnet   1.0
 ```
 
-### Canonical Node Format (TSV)
-
+### Canonical Nodes (TSV)
 ```
-canonical_id    aliases    definition    merge_history
-cn:dog    ["dog", "domestic_dog", "canis_familiaris"]    "a member of the genus Canis"    [...]
+canonical_id       aliases                   definition
+cn:dog_n           ["dog", "canis_lupus..."] "a member of the genus Canis..."
+cn:buying_n        ["Commerce_buy", "buy"]   "The Buyer buys Goods from a Seller..."
 ```
 
 ## 🔍 Usage Examples
 
-### Search by Text
-
+### Semantic Search
 ```python
 from src.indexer import KGIndexer
 
 indexer = KGIndexer()
 indexer.load_index("data/processed/embeddings/faiss_index.bin")
-results = indexer.search_by_text("furniture for sitting", top_k=5)
+# Find nodes semantically similar to query
+results = indexer.search_by_text("something used for sitting", top_k=5)
 ```
 
-### Visualize Subgraph
-
+### Visualization
 ```python
 from src.visualizer import GraphVisualizer
 
 viz = GraphVisualizer()
-viz.show_subgraph("sofa", depth=2, output="sofa_graph.html")
-```
-
-### Export to JSON-LD
-
-```python
-from src.exporter import KGExporter
-
-exporter = KGExporter()
-exporter.export_jsonld("data/processed/triples_enriched.tsv", "output.jsonld")
-```
-
-## 🧪 Testing
-
-Each module includes docstrings and type hints for maintainability. Run the pipeline with verbose logging to track progress:
-
-```bash
-python run_pipeline.py --verbose
+# Generate interactive graph for a node's neighborhood
+viz.show_subgraph("cn:education_n", depth=2, output="education_graph.html")
 ```
 
 ## 🔮 Future Enhancements
 
-- Integration with FrameNet, ConceptNet, Atomic
-- Multi-source entity alignment
-- Confidence scoring and conflict resolution
-- Advanced reasoning capabilities
-- Graph neural network integration
+- Integration with Wikidata (planned)
+- Integration with Visual Genome (planned)
+- Advanced conflict resolution strategies
+- Graph Neural Network (GNN) training modules
 
 ## 📝 License
-
 This project is part of a research initiative for neuro-symbolic AI systems.
-
-## 🤝 Contributing
-
-This is the foundational stage. Future stages will expand the knowledge sources and reasoning capabilities.
