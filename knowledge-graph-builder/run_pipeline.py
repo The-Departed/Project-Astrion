@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 from src.config import (
     ensure_directories,
     TRIPLES_WORDNET_FILE,
+    TRIPLES_FRAMENET_FILE,
     NODES_CANONICALIZED_FILE,
     TRIPLES_ENRICHED_FILE,
     NODE_EMBEDDINGS_FILE,
@@ -32,7 +33,8 @@ from src.config import (
     PROCESSED_DATA_DIR
 )
 from src.wordnet_loader import WordNetLoader
-from src.triple_builder import TripleBuilder
+from src.loaders.framenet_loader import FrameNetLoader
+from src.triple_builder import TripleBuilder, FrameNetTripleBuilder
 from src.entity_resolution import EntityResolver
 from src.enricher import TripleEnricher, NodeTextGenerator
 from src.embedder import NodeEmbedder
@@ -45,18 +47,21 @@ from src.provenance import QualityMetrics
 class KGPipeline:
     """Main pipeline orchestrator."""
     
-    def __init__(self, verbose: bool = True):
+    def __init__(self, source: str = "all", verbose: bool = True):
         """
         Initialize pipeline.
         
         Args:
+            source: Source to process ('wordnet', 'framenet', 'all')
             verbose: Whether to print detailed progress
         """
+        self.source = source
         self.verbose = verbose
         self.metrics = QualityMetrics()
         
         # Data storage
         self.wordnet_loader = None
+        self.framenet_loader = None
         self.entity_resolver = None
         self.triples_df = None
         self.enriched_df = None
@@ -151,11 +156,57 @@ class KGPipeline:
         )
         
         return duration
+
+    def stage_1_load_framenet(self) -> float:
+        """Stage 1 (FrameNet): Load FrameNet data."""
+        def load():
+            self.framenet_loader = FrameNetLoader()
+            frames = self.framenet_loader.load_all_frames()
+            return frames
+        
+        frames, duration = self.run_stage("1. Load FrameNet", load)
+        
+        self.metrics.record_stage_metrics(
+            "framenet_loading",
+            input_count=0,
+            output_count=len(frames),
+            duration_seconds=duration
+        )
+        
+        return duration
+
+    def stage_2_build_framenet(self) -> float:
+        """Stage 2 (FrameNet): Build triples from frames."""
+        def build():
+            builder = FrameNetTripleBuilder(self.framenet_loader)
+            triples = builder.build_all_triples()
+            builder.save_triples(TRIPLES_FRAMENET_FILE)
+            
+            # If running just FrameNet, set as main triples df?
+            # Or append? For now, just save.
+            if self.source == "framenet":
+                self.triples_df = builder.to_dataframe()
+            
+            return triples
+        
+        triples, duration = self.run_stage("2. Build FrameNet Triples", build)
+        
+        self.metrics.record_stage_metrics(
+            "framenet_triple_building",
+            input_count=len(self.framenet_loader.frames),
+            output_count=len(triples),
+            duration_seconds=duration
+        )
+        
+        return duration
     
     def stage_3_canonicalize_entities(self) -> float:
         """Stage 3: Entity resolution and canonicalization."""
         def canonicalize():
             self.entity_resolver = EntityResolver(self.wordnet_loader)
+            if self.framenet_loader:
+                self.entity_resolver.register_framenet_loader(self.framenet_loader)
+            
             canonical_nodes = self.entity_resolver.resolve_entities()
             self.entity_resolver.save_canonical_nodes(NODES_CANONICALIZED_FILE)
             
@@ -174,9 +225,15 @@ class KGPipeline:
         
         nodes, duration = self.run_stage("3. Canonicalize Entities", canonicalize)
         
+        input_count = 0
+        if self.wordnet_loader:
+            input_count += len(self.wordnet_loader.synsets)
+        if self.framenet_loader:
+            input_count += len(self.framenet_loader.frames)
+            
         self.metrics.record_stage_metrics(
             "entity_resolution",
-            input_count=len(self.wordnet_loader.synsets),
+            input_count=input_count,
             output_count=len(nodes),
             duration_seconds=duration
         )
@@ -320,10 +377,44 @@ class KGPipeline:
         
         return duration
     
+    def stage_merge_triples(self) -> float:
+        """Stage Merge: Merge triples from all sources."""
+        import pandas as pd
+        def merge():
+            dfs = []
+            
+            # WordNet
+            if self.source in ["wordnet", "all"] and TRIPLES_WORDNET_FILE.exists():
+                wm_df = pd.read_csv(TRIPLES_WORDNET_FILE, sep='\t')
+                dfs.append(wm_df)
+            
+            # FrameNet
+            if self.source in ["framenet", "all"] and TRIPLES_FRAMENET_FILE.exists():
+                fn_df = pd.read_csv(TRIPLES_FRAMENET_FILE, sep='\t')
+                dfs.append(fn_df)
+                
+            if not dfs:
+                self.log("No triples files found to merge.")
+                return pd.DataFrame()
+                
+            merged_df = pd.concat(dfs, ignore_index=True)
+            
+            # Save merged
+            merged_path = PROCESSED_DATA_DIR / "triples_cskg_merged.tsv"
+            merged_df.to_csv(merged_path, sep='\t', index=False, encoding='utf-8')
+            
+            self.triples_df = merged_df
+            self.log(f"✓ Merged {len(merged_df)} triples from {len(dfs)} sources")
+            
+            return merged_df
+            
+        merged, duration = self.run_stage("Merge Triples", merge)
+        return duration
+
     def run_full_pipeline(self) -> None:
         """Run the complete KG construction pipeline."""
         self.log("="*60)
-        self.log("KNOWLEDGE GRAPH BUILDER - WordNet Edition")
+        self.log(f"KNOWLEDGE GRAPH BUILDER - {self.source.upper()} Edition")
         self.log("="*60)
         
         # Ensure directories exist
@@ -331,15 +422,31 @@ class KGPipeline:
         
         total_start = time.time()
         
-        # Run all stages
-        self.stage_1_load_wordnet()
-        self.stage_2_build_triples()
-        self.stage_3_canonicalize_entities()
-        self.stage_4_enrich_triples()
-        self.stage_5_generate_embeddings()
-        self.stage_6_build_index()
-        self.stage_7_export_data()
-        self.stage_8_visualize()
+        # 1. Load Data
+        if self.source in ["wordnet", "all"]:
+            self.stage_1_load_wordnet()
+        if self.source in ["framenet", "all"]:
+            self.stage_1_load_framenet()
+            
+        # 2. Build Triples
+        if self.source in ["wordnet", "all"]:
+            self.stage_2_build_triples()
+        if self.source in ["framenet", "all"]:
+            self.stage_2_build_framenet()
+            
+        # Merge
+        self.stage_merge_triples()
+        
+        # Continue with common stages if we have triples
+        if self.triples_df is not None and not self.triples_df.empty:
+            self.stage_3_canonicalize_entities()
+            self.stage_4_enrich_triples()
+            self.stage_5_generate_embeddings()
+            self.stage_6_build_index()
+            self.stage_7_export_data()
+            self.stage_8_visualize()
+        else:
+            self.log("No triples to process. Stopping.")
         
         total_duration = time.time() - total_start
         
@@ -351,20 +458,12 @@ class KGPipeline:
         self.log("PIPELINE COMPLETED SUCCESSFULLY")
         self.log(f"{'='*60}")
         self.log(f"Total duration: {total_duration:.2f} seconds ({total_duration/60:.2f} minutes)")
-        self.log(f"\nFinal outputs:")
-        self.log(f"  - Triples: {TRIPLES_ENRICHED_FILE}")
-        self.log(f"  - Nodes: {NODES_CANONICALIZED_FILE}")
-        self.log(f"  - Embeddings: {NODE_EMBEDDINGS_FILE}")
-        self.log(f"  - FAISS Index: {FAISS_INDEX_FILE}")
-        self.log(f"  - Exports: {PROCESSED_DATA_DIR / 'exports'}")
-        self.log(f"  - Visualizations: {PROCESSED_DATA_DIR / 'visualizations'}")
-        self.log(f"  - Metrics: {PROCESSED_DATA_DIR / 'pipeline_metrics.json'}")
 
 
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
-        description="Build a Knowledge Graph from WordNet"
+        description="Build a Consolidated Knowledge Graph"
     )
     parser.add_argument(
         '--verbose',
@@ -372,38 +471,27 @@ def main():
         help='Enable verbose output'
     )
     parser.add_argument(
-        '--stage',
-        type=int,
-        choices=range(1, 9),
-        help='Run a specific stage only (1-8)'
+        '--source',
+        type=str,
+        default='wordnet',
+        choices=['wordnet', 'framenet', 'atomic', 'conceptnet', 'roget', 'visual_genome', 'wikidata', 'all'],
+        help='Source to process'
+    )
+    parser.add_argument(
+        '--all',
+        action='store_true',
+        help='Process all sources (equivalent to --source all)'
     )
     
     args = parser.parse_args()
     
-    # Create and run pipeline
-    pipeline = KGPipeline(verbose=args.verbose)
+    source = args.source
+    if args.all:
+        source = 'all'
     
-    if args.stage:
-        # Run specific stage
-        stage_map = {
-            1: pipeline.stage_1_load_wordnet,
-            2: pipeline.stage_2_build_triples,
-            3: pipeline.stage_3_canonicalize_entities,
-            4: pipeline.stage_4_enrich_triples,
-            5: pipeline.stage_5_generate_embeddings,
-            6: pipeline.stage_6_build_index,
-            7: pipeline.stage_7_export_data,
-            8: pipeline.stage_8_visualize
-        }
-        
-        # Load prerequisites if needed
-        if args.stage > 1:
-            print("Note: Some stages require previous stages to be completed.")
-        
-        stage_map[args.stage]()
-    else:
-        # Run full pipeline
-        pipeline.run_full_pipeline()
+    # Create and run pipeline
+    pipeline = KGPipeline(source=source, verbose=args.verbose)
+    pipeline.run_full_pipeline()
 
 
 if __name__ == "__main__":

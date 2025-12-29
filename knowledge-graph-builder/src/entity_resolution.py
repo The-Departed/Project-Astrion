@@ -40,18 +40,24 @@ class CanonicalNode:
 class EntityResolver:
     """Resolves and canonicalizes entities from multiple synsets."""
     
-    def __init__(self, wordnet_loader: WordNetLoader):
+    def __init__(self, wordnet_loader: WordNetLoader = None):
         """
         Initialize entity resolver.
         
         Args:
-            wordnet_loader: Loaded WordNet data
+            wordnet_loader: Optional Loaded WordNet data
         """
-        self.loader = wordnet_loader
+        self.wordnet_loader = wordnet_loader
+        self.framenet_loader = None
+        
         self.text_normalizer = TextNormalizer()
         self.synset_normalizer = SynsetNormalizer()
         self.canonical_nodes: Dict[str, CanonicalNode] = {}
         self.synset_to_canonical: Dict[str, str] = {}
+    
+    def register_framenet_loader(self, loader) -> None:
+        """Register FrameNet loader."""
+        self.framenet_loader = loader
     
     def resolve_entities(self) -> Dict[str, CanonicalNode]:
         """
@@ -86,15 +92,30 @@ class EntityResolver:
         """
         lemma_groups = defaultdict(list)
         
-        for synset_id, synset in self.loader.synsets.items():
-            # Get primary lemma (first one, typically most common)
-            if synset.lemmas:
-                primary_lemma = synset.lemmas[0]
-                normalized = self.text_normalizer.normalize_entity_name(primary_lemma)
-                
-                # Create compound key with POS to avoid merging different word types
-                key = f"{normalized}_{synset.pos}"
-                lemma_groups[key].append(synset_id)
+        if self.wordnet_loader:
+            for synset_id, synset in self.wordnet_loader.synsets.items():
+                # Get primary lemma (first one, typically most common)
+                if synset.lemmas:
+                    primary_lemma = synset.lemmas[0]
+                    normalized = self.text_normalizer.normalize_entity_name(primary_lemma)
+                    
+                    # Create compound key with POS to avoid merging different word types
+                    key = f"{normalized}_{synset.pos}"
+                    lemma_groups[key].append(synset_id)
+        
+        if self.framenet_loader:
+            for frame_id, frame in self.framenet_loader.frames.items():
+                # Use frame name as lemma for now
+                if frame.name:
+                    normalized = self.text_normalizer.normalize_entity_name(frame.name)
+                    # Frames don't have standard POS, assume 'n' or generic
+                    # Or keep them separate? Instructions say "Merge nodes".
+                    # Let's try to match on exact name match primarily.
+                    key = f"{normalized}_n" # forcing 'n' for frames to align with nouns?
+                    # Or maybe unique key if we don't want aggressive merge yet:
+                    # key = f"{normalized}_frame"
+                    # Let's use 'n' to see if it merges with nouns.
+                    lemma_groups[key].append(frame_id)
         
         return dict(lemma_groups)
     
@@ -116,11 +137,21 @@ class EntityResolver:
         definitions = []
         
         for synset_id in synset_ids:
-            synset = self.loader.get_synset(synset_id)
-            if synset:
-                all_lemmas.extend(synset.lemmas)
-                if synset.definition:
-                    definitions.append(synset.definition)
+            # Check WordNet
+            if self.wordnet_loader:
+                synset = self.wordnet_loader.get_synset(synset_id)
+                if synset:
+                    all_lemmas.extend(synset.lemmas)
+                    if synset.definition:
+                        definitions.append(synset.definition)
+            
+            # Check FrameNet
+            if self.framenet_loader:
+                frame = self.framenet_loader.get_frame(synset_id.replace("fn:", ""))
+                if frame:
+                    all_lemmas.append(frame.name)
+                    if frame.definition:
+                        definitions.append(frame.definition)
         
         # Normalize and deduplicate aliases
         normalized_lemmas = self.synset_normalizer.normalize_lemma_list(all_lemmas)

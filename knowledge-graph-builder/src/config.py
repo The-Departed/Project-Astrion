@@ -21,6 +21,7 @@ WORDNET_RAW_DIR = RAW_DATA_DIR / "wordnet"
 
 # Output files
 TRIPLES_WORDNET_FILE = PROCESSED_DATA_DIR / "triples_wordnet.tsv"
+TRIPLES_FRAMENET_FILE = PROCESSED_DATA_DIR / "triples_framenet.tsv"
 NODES_CANONICALIZED_FILE = PROCESSED_DATA_DIR / "nodes_canonicalized.tsv"
 TRIPLES_ENRICHED_FILE = PROCESSED_DATA_DIR / "triples_enriched.tsv"
 NODE_EMBEDDINGS_FILE = EMBEDDINGS_DIR / "node_embeddings.npy"

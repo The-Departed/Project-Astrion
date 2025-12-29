@@ -242,6 +242,102 @@ def build_triples_from_wordnet(output_path: Path) -> pd.DataFrame:
     return builder.to_dataframe()
 
 
+# ---------------------------------------------------------------------
+# EXTENSION: FrameNet Triple Builder
+# ---------------------------------------------------------------------
+
+from .loaders.framenet_loader import FrameNetLoader, Frame
+
+class FrameNetTripleBuilder:
+    """Builds knowledge graph triples from FrameNet frames."""
+    
+    def __init__(self, framenet_loader: FrameNetLoader):
+        """
+        Initialize FrameNet triple builder.
+        
+        Args:
+            framenet_loader: Loaded FrameNet data
+        """
+        self.loader = framenet_loader
+        self.triples: List[Triple] = []
+    
+    def build_all_triples(self) -> List[Triple]:
+        """
+        Build triples from all loaded frames.
+        
+        Returns:
+            List of Triple objects
+        """
+        print("Building triples from FrameNet frames...")
+        
+        frames = self.loader.frames
+        total = len(frames)
+        
+        for idx, (frame_id, frame) in enumerate(frames.items()):
+            if idx % 1000 == 0:
+                print(f"  Processing {idx}/{total} frames...")
+            
+            self._build_frame_triples(frame)
+        
+        print(f"✓ Built {len(self.triples)} triples from FrameNet")
+        return self.triples
+    
+    def _build_frame_triples(self, frame: Frame) -> None:
+        """
+        Build all triples for a single frame.
+        
+        Args:
+            frame: Frame object
+        """
+        metadata = {
+            "source": "framenet",
+            "timestamp": datetime.utcnow().isoformat(),
+            "frame_name": frame.name,
+            "definition": frame.definition
+        }
+        
+        # Frame Elements (Roles) -> HasRole
+        for fe in frame.frame_elements:
+             # Using "fn:FrameName.FE:RoleName"
+             fe_id = f"{frame.id}.FE:{fe}"
+             
+             triple = Triple(
+                subject=str(frame.id),
+                predicate="HasRole",
+                object=fe_id,
+                source="framenet",
+                confidence=1.0,
+                metadata=metadata.copy()
+             )
+             self.triples.append(triple)
+        
+        # Lexical Units -> EvokedBy
+        for lu in frame.lexical_units:
+            lu_id = f"fn:LU:{lu}"
+            
+            triple = Triple(
+                subject=str(frame.id),
+                predicate="EvokedBy",
+                object=lu_id,
+                source="framenet",
+                confidence=1.0,
+                metadata=metadata.copy()
+            )
+            self.triples.append(triple)
+
+    def to_dataframe(self) -> pd.DataFrame:
+        """Convert triples to pandas DataFrame."""
+        data = [triple.to_dict() for triple in self.triples]
+        df = pd.DataFrame(data, columns=TRIPLE_COLUMNS)
+        return df
+    
+    def save_triples(self, output_path: Path) -> None:
+        """Save triples to TSV file."""
+        df = self.to_dataframe()
+        df.to_csv(output_path, sep='\t', index=False, encoding='utf-8')
+        print(f"✓ Saved {len(self.triples)} triples to {output_path}")
+
+
 if __name__ == "__main__":
     from .config import TRIPLES_WORDNET_FILE
     
