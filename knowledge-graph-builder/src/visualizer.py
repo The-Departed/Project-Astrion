@@ -144,16 +144,21 @@ class GraphVisualizer:
             net.add_node(node_id_str, label=label, title=definition, color=color)
         
         # Add edges
+        # Add edges
+        # Optimization: Filter dataframe first instead of iterating all rows
+        mask = (self.triples_df['subject'].isin(nodes_to_include) & 
+                self.triples_df['object'].isin(nodes_to_include))
+        relevant_triples = self.triples_df[mask]
+        
         edge_count = 0
-        for _, triple in self.triples_df.iterrows():
+        for _, triple in relevant_triples.iterrows():
             subj = triple['subject']
             obj = triple['object']
             pred = triple['predicate']
             
-            if subj in nodes_to_include and obj in nodes_to_include:
-                # CAST TO STRING
-                net.add_edge(str(subj), str(obj), label=pred, title=pred)
-                edge_count += 1
+            # CAST TO STRING
+            net.add_edge(str(subj), str(obj), label=pred, title=pred)
+            edge_count += 1
         
         # Save
         net.save_graph(output_path)
