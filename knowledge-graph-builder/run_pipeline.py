@@ -26,7 +26,9 @@ from src.config import (
     ensure_directories,
     TRIPLES_WORDNET_FILE,
     TRIPLES_FRAMENET_FILE,
+    TRIPLES_FRAMENET_FILE,
     TRIPLES_ATOMIC_FILE,
+    TRIPLES_CONCEPTNET_FILE,
     NODES_CANONICALIZED_FILE,
     NODES_CANONICALIZED_FILE,
     TRIPLES_ENRICHED_FILE,
@@ -38,7 +40,8 @@ from src.config import (
 from src.wordnet_loader import WordNetLoader
 from src.loaders.framenet_loader import FrameNetLoader
 from src.loaders.atomic_loader import AtomicLoader
-from src.triple_builder import TripleBuilder, FrameNetTripleBuilder, AtomicTripleBuilder
+from src.loaders.conceptnet_loader import ConceptNetLoader
+from src.triple_builder import TripleBuilder, FrameNetTripleBuilder, AtomicTripleBuilder, ConceptNetTripleBuilder
 from src.entity_resolution import EntityResolver
 from src.enricher import TripleEnricher, NodeTextGenerator
 from src.embedder import NodeEmbedder
@@ -68,6 +71,7 @@ class KGPipeline:
         self.wordnet_loader = None
         self.framenet_loader = None
         self.atomic_loader = None
+        self.conceptnet_loader = None
         self.entity_resolver = None
         self.triples_df = None
         self.enriched_df = None
@@ -252,6 +256,49 @@ class KGPipeline:
         )
         
         return duration
+    
+    def stage_1_load_conceptnet(self) -> float:
+        """Stage 1 (ConceptNet): Load ConceptNet data (dummy loader due to size)."""
+        def load():
+            self.conceptnet_loader = ConceptNetLoader()
+            # We don't load all edges into memory, just initialize
+            return []
+        
+        edges, duration = self.run_stage("1. Load ConceptNet", load)
+        return duration
+    
+    def stage_2_build_conceptnet(self) -> float:
+        """Stage 2 (ConceptNet): Build triples (streaming)."""
+        def build():
+            builder = ConceptNetTripleBuilder(self.conceptnet_loader)
+            # Limit for testing/memory if needed, or remove limit for full run
+            # For "run all", maybe we should be careful. 
+            # Concepts: 34 million. English only might be manageable?
+            # Let's set a safe limit for now? 
+            # Or trust the garbage collection.
+            # ConceptNet English edges count is typically > 2 million.
+            triples = builder.build_all_triples(limit=None)  
+            builder.save_triples(TRIPLES_CONCEPTNET_FILE)
+            
+            if self.source == "conceptnet":
+                self.triples_df = builder.to_dataframe()
+                
+            # Clear memory
+            del builder.triples
+            del builder
+            gc.collect()
+            
+            return triples
+            
+        triples, duration = self.run_stage("2. Build ConceptNet Triples", build)
+        
+        self.metrics.record_stage_metrics(
+            "conceptnet_triple_building",
+            input_count=0, # Unknown total
+            output_count=len(triples),
+            duration_seconds=duration
+        )
+        return duration
     def stage_3_canonicalize_entities(self) -> float:
         """Stage 3: Entity resolution and canonicalization."""
         def canonicalize():
@@ -260,6 +307,8 @@ class KGPipeline:
                 self.entity_resolver.register_framenet_loader(self.framenet_loader)
             if self.atomic_loader:
                 self.entity_resolver.register_atomic_loader(self.atomic_loader)
+            if self.conceptnet_loader:
+                self.entity_resolver.register_conceptnet_loader(self.conceptnet_loader)
             
             canonical_nodes = self.entity_resolver.resolve_entities()
             self.entity_resolver.save_canonical_nodes(NODES_CANONICALIZED_FILE)
@@ -286,6 +335,8 @@ class KGPipeline:
             input_count += len(self.framenet_loader.frames)
         if self.atomic_loader:
             input_count += len(self.atomic_loader.events)
+        if self.conceptnet_loader and hasattr(self.conceptnet_loader, 'nodes'):
+            input_count += len(self.conceptnet_loader.nodes)
             
         self.metrics.record_stage_metrics(
             "entity_resolution",
@@ -340,16 +391,6 @@ class KGPipeline:
     def stage_5_generate_embeddings(self) -> float:
         """Stage 5: Generate embeddings for nodes."""
         def embed():
-            # Check if embeddings already exist
-            if NODE_EMBEDDINGS_FILE.exists() and NODE_ID_MAP_FILE.exists():
-                self.log(f"Embeddings found at {NODE_EMBEDDINGS_FILE}. Skipping generation.")
-                self.embedder = NodeEmbedder()
-                # Load existing embeddings (mock or real load if needed for indexing)
-                # For indexing (Stage 6), we need the embeddings in memory.
-                # So we must load them.
-                self.embedder.load_embeddings(NODE_EMBEDDINGS_FILE, NODE_ID_MAP_FILE)
-                return self.embedder.embeddings
-
             self.embedder = NodeEmbedder()
             self.embedder.embed_nodes(self.node_texts, show_progress=True)
             self.embedder.save_embeddings(NODE_EMBEDDINGS_FILE, NODE_ID_MAP_FILE)
@@ -481,6 +522,11 @@ class KGPipeline:
             if self.source in ["atomic", "all"] and TRIPLES_ATOMIC_FILE.exists():
                 at_df = pd.read_csv(TRIPLES_ATOMIC_FILE, sep='\t')
                 dfs.append(at_df)
+
+            # ConceptNet
+            if self.source in ["conceptnet", "all"] and TRIPLES_CONCEPTNET_FILE.exists():
+                cn_df = pd.read_csv(TRIPLES_CONCEPTNET_FILE, sep='\t')
+                dfs.append(cn_df)
                 
             if not dfs:
                 self.log("No triples files found to merge.")
@@ -531,6 +577,9 @@ class KGPipeline:
             self.stage_2_build_framenet()
         if self.source in ["atomic", "all"]:
             self.stage_2_build_atomic()
+        if self.source in ["conceptnet", "all"]:
+            self.stage_1_load_conceptnet()
+            self.stage_2_build_conceptnet()
             
         # Merge
         self.stage_merge_triples()

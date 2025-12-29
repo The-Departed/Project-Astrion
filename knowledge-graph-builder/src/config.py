@@ -23,6 +23,7 @@ WORDNET_RAW_DIR = RAW_DATA_DIR / "wordnet"
 TRIPLES_WORDNET_FILE = PROCESSED_DATA_DIR / "triples_wordnet.tsv"
 TRIPLES_FRAMENET_FILE = PROCESSED_DATA_DIR / "triples_framenet.tsv"
 TRIPLES_ATOMIC_FILE = PROCESSED_DATA_DIR / "triples_atomic.tsv"
+TRIPLES_CONCEPTNET_FILE = PROCESSED_DATA_DIR / "triples_conceptnet.tsv"
 NODES_CANONICALIZED_FILE = PROCESSED_DATA_DIR / "nodes_canonicalized.tsv"
 TRIPLES_ENRICHED_FILE = PROCESSED_DATA_DIR / "triples_enriched.tsv"
 NODE_EMBEDDINGS_FILE = EMBEDDINGS_DIR / "node_embeddings.npy"
@@ -92,7 +93,42 @@ PREDICATE_MAPPING: Dict[str, str] = {
     "xWant": "Wants",
     "oEffect": "Causes",
     "oReact": "HasReaction",
-    "oWant": "Wants"
+    "oWant": "Wants",
+    # ConceptNet (Standard set)
+    "/r/RelatedTo": "RelatedTo",
+    "/r/IsA": "IsA",
+    "/r/PartOf": "PartOf",
+    "/r/MemberOf": "MemberOf",
+    "/r/HasA": "HasA",
+    "/r/UsedFor": "UsedFor",
+    "/r/CapableOf": "CapableOf",
+    "/r/AtLocation": "AtLocation",
+    "/r/Causes": "Causes",
+    "/r/HasSubevent": "HasSubevent",
+    "/r/HasFirstSubevent": "HasSubevent",
+    "/r/HasLastSubevent": "HasSubevent",
+    "/r/HasPrerequisite": "Prerequisite",
+    "/r/HasProperty": "HasProperty",
+    "/r/MotivatedByGoal": "MotivatedBy",
+    "/r/ObstructedBy": "ObstructedBy",
+    "/r/Desires": "Wants",
+    "/r/CreatedBy": "CreatedBy",
+    "/r/Synonym": "Synonym",
+    "/r/Antonym": "Antonym",
+    "/r/DistinctFrom": "DistinctFrom",
+    "/r/DerivedFrom": "DerivedFrom",
+    "/r/SymbolOf": "SymbolOf",
+    "/r/DefinedAs": "DefinedAs",
+    "/r/MannerOf": "MannerOf",
+    "/r/LocatedNear": "LocatedNear",
+    "/r/HasContext": "HasContext",
+    "/r/SimilarTo": "SimilarTo",
+    "/r/EtymologicallyRelatedTo": "EtymologicallyRelatedTo",
+    "/r/EtymologicallyDerivedFrom": "EtymologicallyDerivedFrom",
+    "/r/CausesDesire": "CausesDesire",
+    "/r/MadeOf": "MadeOf",
+    "/r/ReceivesAction": "ReceivesAction",
+    "/r/ExternalURL": "ExternalURL"
 }
 
 # Provenance information

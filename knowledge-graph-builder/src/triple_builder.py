@@ -248,6 +248,7 @@ def build_triples_from_wordnet(output_path: Path) -> pd.DataFrame:
 
 from .loaders.framenet_loader import FrameNetLoader, Frame
 from .loaders.atomic_loader import AtomicLoader, AtomicEvent
+from .loaders.conceptnet_loader import ConceptNetLoader, ConceptNetEdge
 
 class FrameNetTripleBuilder:
     """Builds knowledge graph triples from FrameNet frames."""
@@ -412,11 +413,98 @@ class AtomicTripleBuilder:
         df = pd.DataFrame(data, columns=TRIPLE_COLUMNS)
         return df
     
+    
     def save_triples(self, output_path: Path) -> None:
         """Save triples to TSV file."""
         df = self.to_dataframe()
         df.to_csv(output_path, sep='\t', index=False, encoding='utf-8')
         print(f"✓ Saved {len(self.triples)} triples to {output_path}")
+
+
+# ---------------------------------------------------------------------
+# EXTENSION: ConceptNet Triple Builder
+# ---------------------------------------------------------------------
+
+class ConceptNetTripleBuilder:
+    """Builds knowledge graph triples from ConceptNet edges."""
+    
+    def __init__(self, conceptnet_loader: ConceptNetLoader):
+        """
+        Initialize ConceptNet triple builder.
+        
+        Args:
+            conceptnet_loader: Loaded ConceptNet data loader (with file access)
+        """
+        self.loader = conceptnet_loader
+        self.triples: List[Triple] = []
+    
+    def build_all_triples(self, limit: int = None) -> List[Triple]:
+        """
+        Build triples (streaming from loader).
+        
+        Args:
+            limit: Optional limit/subset
+            
+        Returns:
+            List of Triple objects
+        """
+        print("Building triples from ConceptNet (streaming)...")
+        
+        # Stream edges directly to triples to minimize memory usage
+        # However, to be consistent with other builders, we often store them in self.triples list.
+        # But ConceptNet is huge. 
+        # For now, we'll append to list, but we should be careful. 
+        # Ideally we'd stream write to file.
+        # Given the previous memory optimization, we might handle it.
+        # Or we can just use the limit for now, or assume we are filtering heavily.
+        
+        count = 0
+        for edge in self.loader.load_english_edges(limit=limit):
+            self._build_edge_triple(edge)
+            count += 1
+            if count % 100000 == 0:
+                print(f"  Processed {count} edges into triples...")
+                
+        print(f"✓ Built {len(self.triples)} triples from ConceptNet")
+        return self.triples
+        
+    def _build_edge_triple(self, edge: ConceptNetEdge) -> None:
+        """Convert single edge to triple."""
+        metadata = {
+            "source": "conceptnet",
+            "timestamp": datetime.utcnow().isoformat(),
+            "dataset": edge.dataset,
+            "surface_text": edge.surface_text,
+            "weight": edge.weight
+        }
+        
+        triple = Triple(
+            subject=edge.subject_id, # e.g. /c/en/dog
+            predicate=edge.relation, # e.g. /r/RelatedTo
+            object=edge.object_id,   # e.g. /c/en/bark
+            source="conceptnet",
+            confidence=min(1.0, edge.weight / 2.0), # Normalize weight approx? default is 1.0
+            metadata=metadata
+        )
+        self.triples.append(triple)
+        
+        # Add to nodes for Entity Resolution
+        self.loader.nodes.add(edge.subject_id)
+        self.loader.nodes.add(edge.object_id)
+    
+    def to_dataframe(self) -> pd.DataFrame:
+        """Convert triples to pandas DataFrame."""
+        data = [triple.to_dict() for triple in self.triples]
+        df = pd.DataFrame(data, columns=TRIPLE_COLUMNS)
+        return df
+    
+    def save_triples(self, output_path: Path) -> None:
+        """Save triples to TSV file."""
+        df = self.to_dataframe()
+        df.to_csv(output_path, sep='\t', index=False, encoding='utf-8')
+        print(f"✓ Saved {len(self.triples)} triples to {output_path}")
+
+
 
 
 if __name__ == "__main__":

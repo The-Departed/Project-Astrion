@@ -49,7 +49,9 @@ class EntityResolver:
         """
         self.wordnet_loader = wordnet_loader
         self.framenet_loader = None
+        self.framenet_loader = None
         self.atomic_loader = None
+        self.conceptnet_loader = None
         
         self.text_normalizer = TextNormalizer()
         self.synset_normalizer = SynsetNormalizer()
@@ -63,6 +65,10 @@ class EntityResolver:
     def register_atomic_loader(self, loader) -> None:
         """Register ATOMIC loader."""
         self.atomic_loader = loader
+        
+    def register_conceptnet_loader(self, loader) -> None:
+        """Register ConceptNet loader."""
+        self.conceptnet_loader = loader
     
     def resolve_entities(self) -> Dict[str, CanonicalNode]:
         """
@@ -139,6 +145,23 @@ class EntityResolver:
                      
                      lemma_groups[key].append(event_id)
         
+        if self.conceptnet_loader:
+             # Iterate through all collected nodes (ConceptNet URIs)
+             for node_uri in self.conceptnet_loader.nodes:
+                 # node_uri is like /c/en/word or /c/en/phrase
+                 # Extract the text part
+                 parts = node_uri.strip('/').split('/')
+                 if len(parts) >= 3 and parts[0] == 'c' and parts[1] == 'en':
+                     text = parts[2].replace('_', ' ')
+                     normalized = self.text_normalizer.normalize_entity_name(text)
+                     
+                     # ConceptNet nodes are usually concepts/nouns/adjectives
+                     # Since we don't have explicit POS, we might default to 'n' for better merging with WordNet
+                     # Or keep separate? If we want to connect with WordNet, we should try to match.
+                     key = f"{normalized}_n"
+                     lemma_groups[key].append(node_uri)
+
+        
         return dict(lemma_groups)
     
     def _create_canonical_node(self, lemma_key: str, synset_ids: List[str]) -> None:
@@ -183,6 +206,15 @@ class EntityResolver:
                     # Use category as pseudo-definition if needed, but usually empty definition
                     if event.category and event.category != "node":
                          definitions.append(f"ATOMIC event of type {event.category}")
+            
+            # Check ConceptNet
+            if self.conceptnet_loader and synset_id.startswith("/c/"):
+                # ConceptNet ID is the URI itself
+                parts = synset_id.strip('/').split('/')
+                if len(parts) >= 3:
+                     text = parts[2].replace('_', ' ')
+                     all_lemmas.append(text)
+                     definitions.append("ConceptNet Concept")
         
         # Normalize and deduplicate aliases
         normalized_lemmas = self.synset_normalizer.normalize_lemma_list(all_lemmas)
