@@ -1,0 +1,31 @@
+{
+  "model": "Faster R-CNN ResNet50 FPN",
+  "dataset": "COCO Subset",
+  "weights_path": "C:\\Users\\Acer\\OneDrive\\Documents\\Semester-6\\Astrion\\faster_rcnn_baseline.pth",
+  "device": "cuda",
+  "evaluation_date": "2026-01-19",
+  "metrics": {
+    "Average_Precision": {
+      "AP_0.50:0.95_all": 0.193,
+      "AP_0.50_all": 0.381,
+      "AP_0.75_all": 0.176,
+      "AP_0.50:0.95_small": 0.115,
+      "AP_0.50:0.95_medium": 0.229,
+      "AP_0.50:0.95_large": 0.258
+    },
+    "Average_Recall": {
+      "AR_0.50:0.95_all_maxDets_1": 0.197,
+      "AR_0.50:0.95_all_maxDets_10": 0.317,
+      "AR_0.50:0.95_all_maxDets_100": 0.336,
+      "AR_0.50:0.95_small_maxDets_100": 0.206,
+      "AR_0.50:0.95_medium_maxDets_100": 0.371,
+      "AR_0.50:0.95_large_maxDets_100": 0.440
+    }
+  },
+  "summary": {
+    "main_metric": "AP@[0.50:0.95]",
+    "main_value": 0.193,
+    "total_val_images": 1000,
+    "evaluation_time_seconds": 6.36
+  }
+}
