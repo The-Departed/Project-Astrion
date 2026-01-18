@@ -45,6 +45,7 @@ from src.triple_builder import TripleBuilder, FrameNetTripleBuilder, AtomicTripl
 from src.entity_resolution import EntityResolver
 from src.enricher import TripleEnricher, NodeTextGenerator
 from src.embedder import NodeEmbedder
+import torch
 from src.indexer import KGIndexer
 from src.exporter import KGExporter, KGLoader
 from src.visualizer import GraphVisualizer
@@ -391,7 +392,9 @@ class KGPipeline:
     def stage_5_generate_embeddings(self) -> float:
         """Stage 5: Generate embeddings for nodes."""
         def embed():
-            self.embedder = NodeEmbedder()
+            # Enforce GPU-only for embedding stage
+            assert torch.cuda.is_available(), "CUDA is not available. Please install a CUDA-enabled PyTorch build and ensure GPU drivers are installed."
+            self.embedder = NodeEmbedder(device='cuda')
             self.embedder.embed_nodes(self.node_texts, show_progress=True)
             self.embedder.save_embeddings(NODE_EMBEDDINGS_FILE, NODE_ID_MAP_FILE)
             
