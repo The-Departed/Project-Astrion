@@ -1,0 +1,219 @@
+{
+    "version": "1.0_enriched",
+    "triplets": [
+        {
+            "subject": "cat",
+            "predicate": "sitting_on",
+            "object": "sofa",
+            "bbox_subject": [
+                400,
+                400,
+                450,
+                450
+            ],
+            "bbox_object": [
+                350,
+                350,
+                600,
+                600
+            ],
+            "confidence": 0.92
+        },
+        {
+            "subject": "man",
+            "predicate": "standing_on",
+            "object": "person",
+            "bbox_subject": [
+                200,
+                100,
+                400,
+                500
+            ],
+            "bbox_object": [
+                201,
+                101,
+                399,
+                499
+            ],
+            "confidence": 0.88
+        },
+        {
+            "subject": "dog",
+            "predicate": "flying",
+            "object": "bird",
+            "bbox_subject": [
+                10,
+                10,
+                50,
+                50
+            ],
+            "bbox_object": [
+                60,
+                60,
+                100,
+                100
+            ],
+            "confidence": 0.75
+        },
+        {
+            "subject": "sofa",
+            "predicate": "UsedFor",
+            "object": "economizing_space",
+            "source": "CSKG_Affordance",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sofa",
+            "predicate": "UsedFor",
+            "object": "sleeping_on",
+            "source": "CSKG_Affordance",
+            "inferred": true,
+            "confidence": 1.0
+        },
+        {
+            "subject": "sofa",
+            "predicate": "UsedFor",
+            "object": "sleep_on_n",
+            "source": "CSKG_Affordance",
+            "inferred": true,
+            "confidence": 1.0
+        },
+        {
+            "subject": "sofa",
+            "predicate": "UsedFor",
+            "object": "sit_on_n",
+            "source": "CSKG_Affordance",
+            "inferred": true,
+            "confidence": 1.0
+        },
+        {
+            "subject": "sofa",
+            "predicate": "UsedFor",
+            "object": "watch_tv_or_to_sleep",
+            "source": "CSKG_Affordance",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "cat",
+            "predicate": "IsA",
+            "object": "kb_dependent_relation",
+            "source": "CSKG_Taxonomy",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "cat",
+            "predicate": "IsA",
+            "object": "predicate_n",
+            "source": "CSKG_Taxonomy",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "legs to fall asleep",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 1.0
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "fall down n",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "comfort n",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "getting tired slower",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "feeling of rest",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "relaxation n",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "butt going numb",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "get rested up",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "broke chair",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "sitting_on",
+            "predicate": "Causes",
+            "object": "others to sit down too",
+            "source": "CSKG_Causal",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "dog",
+            "predicate": "IsA",
+            "object": "sled_n",
+            "source": "CSKG_Taxonomy",
+            "inferred": true,
+            "confidence": 1.0
+        },
+        {
+            "subject": "bird",
+            "predicate": "IsA",
+            "object": "body_part_n",
+            "source": "CSKG_Taxonomy",
+            "inferred": true,
+            "confidence": 0.5
+        },
+        {
+            "subject": "bird",
+            "predicate": "IsA",
+            "object": "head_n",
+            "source": "CSKG_Taxonomy",
+            "inferred": true,
+            "confidence": 0.5
+        }
+    ]
+}
