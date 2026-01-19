@@ -36,8 +36,7 @@ def main():
     triplets = loader.load_triplets()
     
     if not triplets:
-        print("No triplets to process. Exiting.")
-        return
+        print("No triplets to process in raw input. Proceeding with empty list.")
 
     # 2. Refine
     refiner = GraphRefiner(use_knowledge=not args.no_kg)
