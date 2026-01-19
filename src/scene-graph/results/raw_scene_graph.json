@@ -1,0 +1,42 @@
+[
+    {
+        "subject": "person",
+        "predicate": "on",
+        "object": "bicycle",
+        "bbox_subject": [100, 100, 200, 300],
+        "bbox_object": [80, 250, 300, 450],
+        "confidence": 0.85
+    },
+    {
+        "subject": "cat",
+        "predicate": "sitting_on",
+        "object": "sofa",
+        "bbox_subject": [400, 400, 450, 450],
+        "bbox_object": [350, 350, 600, 600],
+        "confidence": 0.92
+    },
+    {
+        "subject": "cloud",
+        "predicate": "under",
+        "object": "grass",
+        "bbox_subject": [50, 50, 150, 100],
+        "bbox_object": [0, 500, 800, 600],
+        "confidence": 0.45
+    },
+    {
+        "subject": "man",
+        "predicate": "standing_on",
+        "object": "person",
+        "bbox_subject": [200, 100, 400, 500],
+        "bbox_object": [201, 101, 399, 499],
+        "confidence": 0.88
+    },
+    {
+        "subject": "dog",
+        "predicate": "flying",
+        "object": "bird",
+        "bbox_subject": [10, 10, 50, 50],
+        "bbox_object": [60, 60, 100, 100],
+        "confidence": 0.75
+    }
+]
