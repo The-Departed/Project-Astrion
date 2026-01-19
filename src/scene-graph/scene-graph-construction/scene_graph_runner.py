@@ -37,8 +37,9 @@ def run_scene_graph(
     output_path: Path,
     weights_path: str | None = None,
     score_threshold: float = 0.2,
+    device: str | None = None,
 ) -> None:
-    detector = FasterRCNNDetector(weights_path=weights_path, score_threshold=score_threshold)
+    detector = FasterRCNNDetector(weights_path=weights_path, score_threshold=score_threshold, device=device)
     all_triplets = []
     for image_path in inputs:
         detections = detector.predict(str(image_path), score_threshold=score_threshold)
@@ -74,6 +75,12 @@ def parse_args() -> argparse.Namespace:
         ),
         help="Output JSON path for raw scene graph triplets",
     )
+    parser.add_argument(
+        "--device",
+        type=str,
+        default=None,
+        help="Device to run inference on (e.g. 'cpu', 'cuda')",
+    )
     return parser.parse_args()
 
 
@@ -90,6 +97,7 @@ def main() -> None:
         output_path=output_path,
         weights_path=args.weights,
         score_threshold=args.score_threshold,
+        device=args.device,
     )
     LOGGER.info("Raw scene graph written to %s", output_path)
 

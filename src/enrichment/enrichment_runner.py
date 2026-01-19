@@ -35,9 +35,8 @@ def main():
     triplets = loader.load_refined_graph()
     
     if not triplets:
-        print("No triplets to enrich. Ensure Stage 3 (Refinement) was run.")
-        return
-
+        print("No triplets to enrich in refinement output. Proceeding with empty list.")
+    
     # 2. Perform Enrichment
     enricher = GraphEnricher()
     try:
