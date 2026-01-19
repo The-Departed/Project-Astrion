@@ -4,3 +4,6 @@ pycocotools
 tqdm
 matplotlib
 numpy
+sentence-transformers
+neo4j
+pandas
