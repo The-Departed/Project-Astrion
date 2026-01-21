@@ -1,67 +1,67 @@
 """
-Neural Vocoder.
-Converts Mel Spectrograms into raw audio waveforms.
-Inspired by HiFi-GAN/MelGAN.
+Neural Vocoder: Converts Mel Spectrograms to Audio Waveforms.
+Simplified GAN-based upsampling architecture.
 """
-
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
+import numpy as np
 
-class ResBlock(nn.Module):
-    def __init__(self, channels):
+class UpsampleBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, stride):
         super().__init__()
-        self.conv1 = nn.Conv1d(channels, channels, 3, padding=1)
-        self.conv2 = nn.Conv1d(channels, channels, 3, padding=1)
+        self.conv = nn.ConvTranspose1d(
+            in_channels, out_channels, 
+            kernel_size=stride*2, stride=stride, padding=stride//2
+        )
+        self.res = nn.Sequential(
+            nn.Conv1d(out_channels, out_channels, 3, padding=1),
+            nn.LeakyReLU(0.2),
+            nn.Conv1d(out_channels, out_channels, 3, padding=1)
+        )
 
     def forward(self, x):
-        res = x
-        x = F.leaky_relu(self.conv1(x), 0.1)
-        x = self.conv2(x)
-        return x + res
+        x = self.conv(x)
+        x = x + self.res(x)
+        return x
 
-class SimpleVocoder(nn.Module):
+class Vocoder(nn.Module):
     """
-    Minimal Neural Vocoder.
-    Upsamples Mel Spectrogram (80 bins) to Audio samples (~22.05kHz).
-    Mel [B, 80, T_mel] -> Waveform [B, 1, T_mel * 256]
+    Mel [B, T_mel, 80] -> Waveform [B, T_audio]
+    Upsampling factor: 256x (16 * 16 or 8 * 8 * 4 etc)
+    Target Sample Rate: 22050 Hz
     """
     def __init__(self, mel_channels=80):
         super().__init__()
-        # Upsampling layers: 256x total (4 * 4 * 4 * 4)
-        self.upsample = nn.ModuleList([
-            nn.ConvTranspose1d(mel_channels, 256, 16, stride=4, padding=6), # x4
-            nn.ConvTranspose1d(256, 128, 16, stride=4, padding=6),        # x4
-            nn.ConvTranspose1d(128, 64, 16, stride=4, padding=6),         # x4
-            nn.ConvTranspose1d(64, 32, 16, stride=4, padding=6)           # x4
-        ])
-        
-        self.res_blocks = nn.ModuleList([
-            ResBlock(256),
-            ResBlock(128),
-            ResBlock(64),
-            ResBlock(32)
-        ])
-        
-        self.final_conv = nn.Conv1d(32, 1, 7, padding=3)
+        # Total upsampling = 8 * 8 * 2 * 2 = 256
+        self.upsamples = nn.Sequential(
+            UpsampleBlock(mel_channels, 128, stride=8),
+            UpsampleBlock(128, 64, stride=8),
+            UpsampleBlock(64, 32, stride=2),
+            UpsampleBlock(32, 16, stride=2)
+        )
+        self.final_conv = nn.Conv1d(16, 1, 7, padding=3)
 
-    def forward(self, x):
-        """
-        x: [B, T_mel, 80]
-        """
-        # [B, T_mel, 80] -> [B, 80, T_mel]
-        x = x.transpose(1, 2)
-        
-        for up, res in zip(self.upsample, self.res_blocks):
-            x = F.leaky_relu(up(x), 0.1)
-            x = res(x)
-            
+    def forward(self, mel):
+        # mel: [B, T_mel, 80]
+        x = mel.transpose(1, 2) # [B, 80, T_mel]
+        x = self.upsamples(x)
         x = torch.tanh(self.final_conv(x))
         return x.squeeze(1) # [B, T_audio]
 
+    def mel_to_audio(self, mel) -> np.ndarray:
+        """
+        Inference wrapper.
+        mel: torch.Tensor [1, T, 80]
+        Returns: numpy.ndarray
+        """
+        self.eval()
+        with torch.no_grad():
+            audio = self.forward(mel)
+        return audio.squeeze(0).cpu().numpy()
+
 if __name__ == "__main__":
-    vocoder = SimpleVocoder()
-    test_mel = torch.randn(1, 50, 80)
-    audio = vocoder(test_mel)
-    print(f"Mel shape: {test_mel.shape}")
-    print(f"Audio shape: {audio.shape}") # Expect 50 * 256 = 12800 samples
+    vocoder = Vocoder()
+    dummy_mel = torch.randn(1, 50, 80)
+    audio = vocoder.mel_to_audio(dummy_mel)
+    print(f"Mel shape: {dummy_mel.shape}")
+    print(f"Audio shape: {audio.shape}") # 50 * 256 = 12800 samples

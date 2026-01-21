@@ -1,33 +1,33 @@
 """
-Minimal Training Loop.
-Template for training the TTS system on a dataset (e.g. LJSpeech).
+Template for training the TTS system.
 """
-
 import torch
+import torch.nn as nn
 import torch.optim as optim
-from .model import NeuralTTS
+from .model import TTSModel
 
 def train():
-    # 1. Setup Model
-    model = NeuralTTS()
+    """
+    Stub for a training loop.
+    Typically requires a dataset like LJSpeech.
+    """
+    model = TTSModel()
+    model.train()
+    
     optimizer = optim.Adam(model.parameters(), lr=1e-4)
-    criterion = torch.nn.MSELoss() # Simplified: usually L1 + Dur + SSIM
+    criterion = nn.L1Loss() # Common for mel loss
+
+    print("Training loop initialized. Requires dataset and dataloader implementation.")
     
-    print("Training loop initialized. (Requires dataset loader)")
-    print("Example data flow:")
-    
-    # Fake batch
-    fake_text_ids = torch.randint(0, 100, (4, 20))
-    target_mel = torch.randn(4, 100, 80)
-    
-    # This is where you would iterate over a DataLoader
-    # for epoch in range(100):
-    #     optimizer.zero_grad()
-    #     pred_mel = model.acoustic(fake_text_ids)
-    #     loss = criterion(pred_mel, target_mel)
-    #     loss.backward()
-    #     optimizer.step()
-    #     print(f"Loss: {loss.item()}")
+    # Fake training step
+    # phonemes = torch.randint(0, 100, (4, 20))
+    # targets = torch.randn(4, 100, 80)
+    # 
+    # optimizer.zero_grad()
+    # output = model.acoustic(phonemes)
+    # loss = criterion(output, targets)
+    # loss.backward()
+    # optimizer.step()
 
 if __name__ == "__main__":
     train()

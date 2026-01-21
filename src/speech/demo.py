@@ -1,21 +1,43 @@
 """
-TTS Entry Point.
-CLI for generating audio files.
+TTS Entry Point: Main demo script.
 """
+import os
+import sys
 
-import argparse
-from src.speech.inference import TTSInference
+# Ensure the 'src' directory is in the path for module imports
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from src.speech.model import TTSModel
 
 def main():
-    parser = argparse.ArgumentParser(description="Neural TTS Generator")
-    parser.add_argument("text", type=str, help="Text to convert to speech")
-    parser.add_argument("--output", "-o", type=str, default="speech_output.wav", help="Output WAV file name")
-    parser.add_argument("--weights", "-w", type=str, default=None, help="Path to model weights (.pth)")
+    print("=============================================================")
+    print("NEURAL TEXT-TO-SPEECH (TTS) DEMO")
+    print("=============================================================")
     
-    args = parser.parse_args()
+    # 1. Initialize the Model
+    try:
+        model = TTSModel()
+    except Exception as e:
+        print(f"Error initializing TTS Model: {e}")
+        return
+
+    # 2. Get User Input
+    print("\n[Project-Astrion Speech Engine Ready]")
+    text = input("Enter text to convert to speech (default: 'Hello world'): ").strip()
+    if not text:
+        text = "Hello world"
     
-    pipeline = TTSInference(model_path=args.weights)
-    pipeline.run(args.text, args.output)
+    output_filename = "output.wav"
+    
+    # 3. Synthesize
+    print("\nSynthesizing audio... (using random weights unless pretrained provided)")
+    try:
+        model.synthesize(text, output_filename)
+        print(f"\nSUCCESS: '{output_filename}' has been generated.")
+    except Exception as e:
+        print(f"FAILED: An error occurred during synthesis: {e}")
+
+    print("=============================================================")
 
 if __name__ == "__main__":
     main()
