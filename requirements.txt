@@ -7,3 +7,8 @@ numpy
 sentence-transformers
 neo4j
 pandas
+g2p-en
+librosa
+scipy
+inflect
+nltk
