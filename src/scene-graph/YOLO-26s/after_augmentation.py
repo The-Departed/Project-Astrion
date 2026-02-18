@@ -63,5 +63,17 @@ def main():
     
     print(f"Training completed. Best weights saved at: {results.save_dir}/weights/best.pt")
 
+    # Validation
+    print("Running validation...")
+    metrics = model.val()
+    print(f"mAP50-95: {metrics.box.map}")
+    print(f"mAP50: {metrics.box.map50}")
+
+    # Results location
+    print(f"Check {results.save_dir} for:")
+    print(" - confusion_matrix.png")
+    print(" - results.png (Loss curves)")
+    print(" - val_batch0_pred.jpg (Sample predictions)")
+
 if __name__ == "__main__":
     main()
