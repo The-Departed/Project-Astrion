@@ -32,20 +32,8 @@ def _gather_images(path: Path) -> List[Path]:
     return sorted(images)
 
 
-def run_scene_graph(
-    inputs: List[Path],
-    output_path: Path,
-    weights_path: str | None = None,
-    score_threshold: float = 0.2,
-    device: str | None = None,
-) -> None:
-    detector = FasterRCNNDetector(weights_path=weights_path, score_threshold=score_threshold, device=device)
-    all_triplets = []
-    for image_path in inputs:
-        detections = detector.predict(str(image_path), score_threshold=score_threshold)
-        triplets = build_triplets(detections)
-        all_triplets.extend(triplets)
-    save_triplets(all_triplets, output_path)
+# run_scene_graph function removed; logic moved to main to support multiple detectors
+
 
 
 def parse_args() -> argparse.Namespace:
@@ -76,10 +64,11 @@ def parse_args() -> argparse.Namespace:
         help="Output JSON path for raw scene graph triplets",
     )
     parser.add_argument(
-        "--device",
+        "--detector",
         type=str,
-        default=None,
-        help="Device to run inference on (e.g. 'cpu', 'cuda')",
+        default="faster-rcnn",
+        choices=["faster-rcnn", "yolo"],
+        help="Detector type to use: 'faster-rcnn' or 'yolo'",
     )
     return parser.parse_args()
 
@@ -92,13 +81,24 @@ def main() -> None:
     if not images:
         raise FileNotFoundError(f"No images found at {input_path}")
     output_path = Path(args.output).resolve()
-    run_scene_graph(
-        inputs=images,
-        output_path=output_path,
-        weights_path=args.weights,
-        score_threshold=args.score_threshold,
-        device=args.device,
-    )
+    
+    # Import locally to avoid circular dependency issues if any
+    from detector import FasterRCNNDetector, YOLODetector
+    
+    if args.detector == "yolo":
+        LOGGER.info("Using YOLO Detector")
+        # For YOLO, weights_path can be None (uses default) or a path
+        detector = YOLODetector(weights_path=args.weights, score_threshold=args.score_threshold, device=args.device)
+    else:
+        LOGGER.info("Using Faster R-CNN Detector")
+        detector = FasterRCNNDetector(weights_path=args.weights, score_threshold=args.score_threshold, device=args.device)
+
+    all_triplets = []
+    for image_path in images:
+        detections = detector.predict(str(image_path), score_threshold=args.score_threshold)
+        triplets = build_triplets(detections)
+        all_triplets.extend(triplets)
+    save_triplets(all_triplets, output_path)
     LOGGER.info("Raw scene graph written to %s", output_path)
 
 

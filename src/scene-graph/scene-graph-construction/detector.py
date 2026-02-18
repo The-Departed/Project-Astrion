@@ -209,4 +209,70 @@ class FasterRCNNDetector:
         return detections
 
 
-__all__ = ["FasterRCNNDetector", "Detection"]
+def _load_yolo_classes() -> List[str]:
+    """Load COCO class names for YOLO; fallback to defaults."""
+    yolo_dir = Path(__file__).resolve().parents[1] / "YOLO-26s"
+    sys.path.insert(0, str(yolo_dir))
+    try:
+        from coco_classes import COCO_CLASSES
+    except Exception:
+        # Fallback to standard COCO 80 classes
+        COCO_CLASSES = [
+            "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat",
+            "traffic light", "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat",
+            "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "backpack",
+            "umbrella", "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard", "sports ball",
+            "kite", "baseball bat", "baseball glove", "skateboard", "surfboard", "tennis racket",
+            "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+            "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair",
+            "couch", "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote",
+            "keyboard", "cell phone", "microwave", "oven", "toaster", "sink", "refrigerator", "book",
+            "clock", "vase", "scissors", "teddy bear", "hair drier", "toothbrush"
+        ]
+    finally:
+        if str(yolo_dir) in sys.path:
+            sys.path.remove(str(yolo_dir))
+    return COCO_CLASSES
+
+
+class YOLODetector:
+    """Runs YOLO inference and returns filtered detections."""
+
+    def __init__(
+        self,
+        weights_path: Optional[str] = None,
+        device: Optional[str] = None,
+        score_threshold: float = 0.2,
+    ) -> None:
+        # Import dynamically to avoid strict dependency if not using YOLO
+        yolo_dir = Path(__file__).resolve().parents[1] / "YOLO-26s"
+        sys.path.insert(0, str(yolo_dir))
+        try:
+            from inference import YOLOPredictor
+            self.predictor = YOLOPredictor(weights_path=weights_path, device=device, score_threshold=score_threshold)
+        except ImportError as e:
+            LOGGER.error("Failed to import YOLOPredictor: %s", e)
+            raise
+        finally:
+            if str(yolo_dir) in sys.path:
+                sys.path.remove(str(yolo_dir))
+
+    def predict(self, image_path: str, score_threshold: Optional[float] = None) -> List[Detection]:
+        # The adapter in inference.py returns Detection objects compatible with this module's Detection class
+        # because we defined an identical dataclass there. However, strictly speaking, they are different types.
+        # We should convert them to ensure type safety if needed, or rely on duck typing.
+        # Since Python dataclasses with same fields aren't automatically same type, let's reconstruct.
+        
+        raw_detections = self.predictor.predict(image_path, score_threshold)
+        
+        # Convert to local Detection type
+        return [
+            Detection(
+                label=d.label,
+                bbox=d.bbox,
+                score=d.score
+            ) for d in raw_detections
+        ]
+
+
+__all__ = ["FasterRCNNDetector", "YOLODetector", "Detection"]

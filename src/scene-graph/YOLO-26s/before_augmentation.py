@@ -1,0 +1,55 @@
+import os
+import argparse
+from ultralytics import YOLO
+
+# Resolve paths
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+WORKSPACE_ROOT = os.path.normpath(os.path.join(SCRIPT_DIR, "..", "..", "..", ".."))
+
+def main():
+    parser = argparse.ArgumentParser(description="Train YOLOv8/26s on COCO")
+    parser.add_argument("--epochs", type=int, default=100, help="Number of epochs")
+    parser.add_argument("--imgsz", type=int, default=640, help="Image size")
+    parser.add_argument("--batch", type=int, default=16, help="Batch size")
+    parser.add_argument("--device", type=str, default="0", help="Device (e.g. 0, cpu)")
+    parser.add_argument("--project", type=str, default="runs/detect", help="Project name")
+    parser.add_argument("--name", type=str, default="yolo26s_coco_full", help="Run name")
+    args = parser.parse_args()
+
+    data_yaml_path = os.path.join(SCRIPT_DIR, "coco_local.yaml")
+    
+    # Check if we need to generate the yaml
+    if not os.path.exists(data_yaml_path):
+        data_root = os.path.join(WORKSPACE_ROOT, "coco_subset").replace("\\", "/")
+        print(f"Generating {data_yaml_path} pointing to {data_root}...")
+        with open(data_yaml_path, "w") as f:
+            f.write(f"path: {data_root} # dataset root dir\n")
+            f.write("train: train2017 # train images (relative to 'path') \n")
+            f.write("val: val2017 # val images (relative to 'path') \n")
+            f.write("test:  # test images (optional)\n")
+            f.write("\n")
+            f.write("# Classes\n")
+            f.write("names:\n")
+            from .coco_classes import COCO_CLASSES
+            for i, name in enumerate(COCO_CLASSES):
+                f.write(f"  {i}: {name}\n")
+
+    # Load model
+    model = YOLO("yolo26s.pt")  # load a pretrained model (recommended for training)
+
+    # Train
+    results = model.train(
+        data=data_yaml_path,
+        epochs=args.epochs,
+        imgsz=args.imgsz,
+        batch=args.batch,
+        device=args.device,
+        project=args.project,
+        name=args.name,
+        exist_ok=True
+    )
+    
+    print(f"Training completed. Best weights saved at: {results.save_dir}/weights/best.pt")
+
+if __name__ == "__main__":
+    main()
