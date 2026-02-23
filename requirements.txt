@@ -12,3 +12,6 @@ librosa
 scipy
 inflect
 nltk
+coqui-tts
+soundfile
+phonemizer
