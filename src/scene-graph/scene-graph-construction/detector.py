@@ -25,15 +25,15 @@ class Detection:
 
 
 def _find_yolo_weights() -> Path:
-    """Dynamically find the first YOLO .pt or .onnx model in the yolo/models directory."""
-    yolo_models_dir = Path(__file__).resolve().parent.parent / "yolo" / "models"
+    """Dynamically find the first YOLO .pt or .onnx model in the yolo/yolo26n_before_augmentation/weights directory."""
+    yolo_models_dir = Path(__file__).resolve().parent.parent / "yolo" / "yolo26n_before_augmentation" / "weights"
     
     if not yolo_models_dir.exists():
         yolo_models_dir.mkdir(parents=True, exist_ok=True)
         # We will assume a file will be placed here or downloaded if missing in real env
         # but the prompt restricts downloading. We must assume a file exists or will exist.
     
-    candidates = list(yolo_models_dir.glob("*.pt")) + list(yolo_models_dir.glob("*.onnx"))
+    candidates = list(yolo_models_dir.glob("best.pt")) + list(yolo_models_dir.glob("*.pt")) + list(yolo_models_dir.glob("*.onnx"))
     if candidates:
         return candidates[0]
     
