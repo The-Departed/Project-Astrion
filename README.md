@@ -41,6 +41,33 @@ Located in `src/`, this pipeline processes images to extract high-level semantic
     *   Adds **affordances** (*UsedFor*), **taxonomies** (*IsA*), and **causal consequences** (*Causes*).
     *   Output: `enriched_scene_graph.json`
 
+### Phase III: Neural Text-to-Speech (TTS) System
+Located in `src/speech/`, this module implements a complete TTS pipeline trained from scratch.
+
+1.  **Text Frontend** (`src/speech/text_frontend.py`):
+    *   Normalizes raw text using NVIDIA English Cleaners
+    *   Expands abbreviations, numbers, punctuation
+    *   Standardizes format for neural models
+
+2.  **Acoustic Model - Tacotron 2** (`src/speech/acoustic.py`):
+    *   Attention-based sequence-to-sequence model
+    *   Converts phonemes to mel spectrograms autoregressively
+    *   Input: Phoneme sequences | Output: Mel spectrograms [batch, T_mel, 80]
+    *   Trained from scratch on LJSpeech dataset
+
+3.  **Vocoder - WaveGlow** (`src/speech/vocoder.py`):
+    *   Flow-based neural vocoder
+    *   Converts mel spectrograms to audio waveforms
+    *   Uses invertible transformations and Gaussian sampling
+    *   Trained from scratch on LJSpeech dataset (22.5 kHz)
+
+**Training & Inference**:
+*   Full training infrastructure with checkpointing and monitoring
+*   TensorBoard integration for real-time training visualization
+*   Dataset utilities for LJSpeech validation and preprocessing
+*   Complete example scripts for training and inference
+*   Interactive demo and command-line interfaces
+
 ---
 
 ## 🚀 Getting Started
@@ -68,6 +95,45 @@ The script provides an **interactive command-line interface** to pick an image f
 ### Running Individual Stages
 *   **Refinement**: `python -m src.refinement.refinement_runner`
 *   **Enrichment**: `python -m src.enrichment.enrichment_runner`
+
+### Training & Using TTS System
+
+**Quick Start**:
+```bash
+# Interactive guide for dataset validation, training, and inference
+python quickstart_tts.py
+```
+
+**Train Models from Scratch**:
+```bash
+# Download LJSpeech dataset
+wget https://data.keithito.com/data/speech/LJSpeech-1.1.tar.bz2
+tar -xvjf LJSpeech-1.1.tar.bz2
+
+# Train both acoustic and vocoder models
+python examples/train_tts_example.py \
+    --mode both \
+    --data_dir LJSpeech-1.1 \
+    --epochs 1000
+```
+
+**Generate Speech**:
+```bash
+# Interactive synthesis
+python examples/inference_tts_example.py \
+    --interactive \
+    --acoustic_checkpoint outputs/training/acoustic/final_model.pt \
+    --vocoder_checkpoint outputs/training/vocoder/final_model.pt
+
+# Synthesize single text
+python examples/inference_tts_example.py \
+    "Hello, welcome to Project Astrion!" \
+    --acoustic_checkpoint outputs/training/acoustic/final_model.pt \
+    --vocoder_checkpoint outputs/training/vocoder/final_model.pt \
+    --output greeting.wav
+```
+
+**More Details**: See `examples/README.md` and `src/speech/TRAINING_GUIDE.md`
 
 ---
 

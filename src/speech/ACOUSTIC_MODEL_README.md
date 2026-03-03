@@ -2,10 +2,10 @@
 
 ## 📋 Overview
 
-The speech processing module implements a **two-stage neural text-to-speech (TTS) pipeline** that converts raw text into high-fidelity human-like speech using state-of-the-art deep learning models.
+The speech processing module implements a **two-stage neural text-to-speech (TTS) pipeline** that converts raw text into high-fidelity human-like speech using state-of-the-art deep learning models **trained from scratch** on the LJSpeech dataset.
 
 ```
-Text → [Text Frontend] → [G2P] → [Tacotron 2] → [HiFi-GAN] → Audio
+Text → [Text Frontend] → [G2P] → [Tacotron 2] → [WaveGlow] → Audio
 ```
 
 ## 🏗️ Architecture
@@ -27,24 +27,43 @@ Normalizes raw text input by:
 
 **Model Architecture**: Attention-based sequence-to-sequence model
 
-- **Task**: Convert text/phonemes to Mel Spectrograms
+- **Task**: Convert text/phonemes to Mel Spectrograms autoregressively
 - **Input**: Phoneme sequences
 - **Output**: Mel spectrograms (shape: [batch, T_mel, 80])
+- **Training**: Models trained from scratch (not pretrained)
 - **Training Data**: LJSpeech dataset (22.5 kHz, ~24 hours of clean speech)
 - **Key Features**:
-  - Attention mechanism for robust alignment between text and speech
-  - Autoregressive mel-spectrogram prediction
-  - Trained on single-speaker, studio-quality recordings
+  - **Attention-based sequence-to-sequence modeling**: Enables robust alignment between input text and output speech
+  - **Autoregressive prediction**: Generates mel spectrograms frame-by-frame with context from previous frames
+  - **Encoder-Decoder architecture**: Encoder extracts linguistic features, decoder generates mel spectrograms
+  - Trained from scratch on single-speaker, studio-quality recordings
 
-### Stage 3: Vocoder (HiFi-GAN)
+**Technical Details**:
+
+- Uses location-sensitive attention mechanism for monotonic alignment
+- Predicts mel spectrograms autoregressively using recurrent neural networks
+- Outputs 80-dimensional mel spectrogram features
+- Optimized for naturalness and prosody in speech synthesis
+
+### Stage 3: Vocoder (NVIDIA WaveGlow)
 
 **Module**: `vocoder.py`
 
+**Model Architecture**: Flow-based generative model
+
 Converts mel spectrograms back to time-domain audio waveforms using:
 
-- Generative Adversarial Network (GAN) architecture
-- Learned inverse transformation for high-quality audio
-- Pre-trained on LJSpeech dataset
+- **Invertible transformations**: Reversible neural network layers that map between mel spectrograms and audio
+- **Gaussian sampling**: Samples from learned Gaussian distributions for high-quality audio generation
+- **Flow-based architecture**: Efficient and stable generative modeling
+- Pre-trained on LJSpeech dataset (22.5 kHz)
+
+**Technical Details**:
+
+- WaveGlow combines Glow (flow-based generative model) and WaveNet-style audio generation
+- Uses coupling layers and invertible 1x1 convolutions
+- Enables parallel waveform synthesis (faster than autoregressive models)
+- Produces high-fidelity audio with natural prosody and intonation
 
 ### Supporting Components
 
@@ -86,7 +105,7 @@ Converts mel spectrograms back to time-domain audio waveforms using:
 5. Tacotron 2 (Acoustics)
    Token IDs → Mel Spectrograms [1, T_mel, 80]
    ↓
-6. HiFi-GAN (Vocoder)
+6. WaveGlow (Vocoder)
    Mel Spectrograms → Audio Waveform [1, T_audio]
    ↓
 7. Output
@@ -126,21 +145,23 @@ python src/speech/inference.py "Your text here" output.wav
 
 ### 1. End-to-End Differentiability
 
-All components are implemented in PyTorch, enabling potential fine-tuning on new data.
+All components are implemented in PyTorch, enabling training and fine-tuning from scratch.
 
-### 2. Pretrained Models
+### 2. Training from Scratch
 
-- Uses NVIDIA's pretrained Tacotron 2 model (LJSpeech)
-- Uses state-of-the-art HiFi-GAN vocoder
-- No training required for inference
+- Models are trained from scratch (not pretrained)
+- Full control over training hyperparameters and data
+- Can be fine-tuned on custom datasets
+- Uses LJSpeech dataset for initial training
 
 ### 3. Modular Design
 
 Each component (text frontend, acoustic, vocoder) can be:
 
-- Independently tested
+- Independently tested and trained
 - Replaced with alternatives
 - Fine-tuned on new datasets
+- Evaluated separately
 
 ### 4. Text Normalization
 
@@ -151,34 +172,168 @@ Robust handling of:
 - Punctuation and special characters
 - Mixed-case and unusual formatting
 
+## 🎓 Training from Scratch
+
+### Dataset Preparation
+
+1. **Download LJSpeech Dataset**:
+
+   ```bash
+   wget https://data.keithito.com/data/speech/LJSpeech-1.1.tar.bz2
+   tar -xvjf LJSpeech-1.1.tar.bz2
+   ```
+
+2. **Dataset Structure**:
+   ```
+   LJSpeech-1.1/
+   ├── metadata.csv          # Text transcripts
+   └── wavs/                 # Audio files
+       ├── LJ001-0001.wav
+       ├── LJ001-0002.wav
+       └── ...
+   ```
+
+### Training the Acoustic Model (Tacotron 2)
+
+Train Tacotron 2 from scratch on LJSpeech:
+
+```bash
+python -m src.speech.train \
+    --model acoustic \
+    --data_dir /path/to/LJSpeech-1.1 \
+    --output_dir outputs/training/acoustic \
+    --epochs 1000 \
+    --batch_size 32 \
+    --lr 1e-3 \
+    --save_every 10
+```
+
+**Training Parameters**:
+
+- **Epochs**: 1000 (typically requires 200-300 epochs for good results)
+- **Batch Size**: 32 (adjust based on GPU memory)
+- **Learning Rate**: 1e-3 (with warmup and decay)
+- **Optimizer**: Adam
+- **Loss**: L1 loss on mel spectrograms
+
+**Expected Training Time**:
+
+- On GPU (RTX 3090): ~3-5 days
+- On CPU: Not recommended (weeks)
+
+### Training the Vocoder (WaveGlow)
+
+Train WaveGlow vocoder from scratch:
+
+```bash
+python -m src.speech.train \
+    --model vocoder \
+    --data_dir /path/to/LJSpeech-1.1 \
+    --output_dir outputs/training/vocoder \
+    --epochs 1000 \
+    --batch_size 16 \
+    --lr 2e-4 \
+    --save_every 10
+```
+
+**Training Parameters**:
+
+- **Epochs**: 1000
+- **Batch Size**: 16 (vocoder requires more memory)
+- **Learning Rate**: 2e-4
+- **Optimizer**: Adam with step decay
+
+### Training Both Models Sequentially
+
+```bash
+python -m src.speech.train \
+    --model both \
+    --data_dir /path/to/LJSpeech-1.1 \
+    --output_dir outputs/training \
+    --epochs 1000
+```
+
+### Using Trained Checkpoints for Inference
+
+After training, load your checkpoints:
+
+```python
+from src.speech.model import TTSModel
+
+# Load with trained checkpoints
+model = TTSModel(
+    acoustic_checkpoint="outputs/training/acoustic/final_model.pt",
+    vocoder_checkpoint="outputs/training/vocoder/final_model.pt"
+)
+
+# Synthesize speech
+model.synthesize("Hello world", "output.wav")
+```
+
+### Monitoring Training Progress
+
+Training logs are saved to TensorBoard:
+
+```bash
+tensorboard --logdir outputs/training/acoustic/logs
+tensorboard --logdir outputs/training/vocoder/logs
+```
+
+View metrics:
+
+- Training loss curves
+- Learning rate schedules
+- Gradient norms
+
 ## 📦 Dependencies
 
 Required packages (see `requirements.txt`):
 
-- `torch` - Deep learning framework
+- `torch` - Deep learning framework (with CUDA for GPU training)
 - `torchvision` - Vision utilities
-- `coqui-tts` - TTS model implementations
+- `torchaudio` - Audio processing and mel spectrogram computation
+- `coqui-tts` - TTS model implementations (Tacotron 2, WaveGlow)
 - `g2p-en` - Grapheme-to-phoneme conversion
 - `librosa` - Audio processing
 - `inflect` - Number-to-word conversion
 - `soundfile` - WAV file I/O
+- `tensorboard` - Training monitoring and visualization
+- `tqdm` - Progress bars for training loops
 
 ## 🎛️ Configuration
 
-### Model Selection
+### Training Configuration
 
-To use different acoustic models, modify `acoustic.py`:
+Modify training hyperparameters in `train.py` or via command-line arguments:
 
 ```python
-# Current: NVIDIA Tacotron 2
-model_name = "tts_models/en/ljspeech/tacotron2"
+# Acoustic Model (Tacotron 2)
+config.epochs = 1000
+config.batch_size = 32
+config.lr = 1e-3
+config.warmup_steps = 4000
 
-# Alternative options (in coqui-tts):
-model_name = "tts_models/en/ljspeech/glow-tts"
-model_name = "tts_models/en/ljspeech/fast_pitch"
+# Vocoder (WaveGlow)
+config.epochs = 1000
+config.batch_size = 16
+config.lr = 2e-4
 ```
 
-### Vocoder Selection
+### Model Architecture Configuration
+
+Default configurations are defined in:
+
+- `acoustic.py` - `_create_default_config()` method
+- `vocoder.py` - `_create_default_config()` method
+
+Custom configs can be provided via JSON/YAML files:
+
+```bash
+python -m src.speech.train \
+    --model acoustic \
+    --acoustic_config configs/tacotron2_custom.json \
+    --data_dir /path/to/LJSpeech-1.1
+```
 
 Modify `vocoder.py`:
 

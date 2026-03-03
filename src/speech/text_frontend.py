@@ -1,7 +1,17 @@
 """
 Text Frontend: NVIDIA English Cleaners
+
 Normalizes raw text by expanding abbreviations, numbers, punctuation, and symbols
 into a standardized format suitable for TTS models.
+
+This preprocessing step ensures that the acoustic model (Tacotron 2) receives
+properly formatted input text for optimal speech synthesis quality.
+
+Key Functions:
+- Expand abbreviations: "Dr." -> "Doctor"
+- Convert numbers to words: "123" -> "one hundred twenty three"
+- Normalize punctuation and special characters
+- Standardize text format for neural TTS models
 """
 import re
 import inflect

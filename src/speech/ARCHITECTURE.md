@@ -52,12 +52,13 @@
                     ┌──────────────────────────────┐
                     │                              │
                     │  4. VOCODER                  │
-                    │  HiFi-GAN Neural Vocoder     │
+                    │  NVIDIA WaveGlow             │
                     │                              │
                     │  Input:  Mel Spectrograms    │
                     │  Output: Audio Waveform      │
                     │                              │
-                    │  "GAN-based Transform"       │
+                    │  "Flow-based w/ Invertible   │
+                    │   Transformations"           │
                     │                              │
                     └──────────────────────────────┘
                                       │
@@ -122,23 +123,31 @@ Mel Spectrogram
 (80 frequency bins × Time steps)
 ```
 
-### 3. Vocoder: HiFi-GAN
+### 3. Vocoder: NVIDIA WaveGlow
 
 ```
 Mel Spectrogram [1 × T_mel × 80]
     │
     ▼
 ┌──────────────────────────────┐
-│  HiFi-GAN GENERATOR          │
-│  - Transposed Convolutions   │
-│  - Residual Blocks           │
-│  - Invertible Transform      │
+│  WAVEGLOW GENERATOR          │
+│  - Invertible 1x1 Conv       │
+│  - Coupling Layers           │
+│  - Gaussian Sampling         │
 └──────────────────────────────┘
     │
     ▼
 Audio Waveform [1 × T_audio]
 (22.05 kHz PCM)
 ```
+
+**Key Features**:
+
+- **Flow-based generative model**: Uses invertible transformations to map mel spectrograms to audio
+- **Gaussian sampling**: Generates audio through learned Gaussian distributions
+- **Parallel synthesis**: Can generate entire waveform in parallel (faster than autoregressive)
+- **Invertible transformations**: Bidirectional mapping between mel and audio domains
+- Combines Glow architecture with WaveNet-style audio modeling
 
 ## Data Flow with Tensor Shapes
 
@@ -160,7 +169,7 @@ Mel Spectrogram:
     Shape: [1, 128, 80]
     (1 batch, ~0.6s speech, 80 mel bins)
     │
-    ▼ [HiFi-GAN - Vocoder]
+    ▼ [WaveGlow - Vocoder]
 Audio Waveform:
     Shape: [1, 32768]
     (1 sample @ 22.05 kHz → ~1.5s audio)
@@ -242,10 +251,11 @@ Output: "hello_world.wav" (22.05 kHz)
              ▼
     ┌─────────────────────────────────────┐
     │ VOCODER                             │
-    │ HiFi-GAN Neural Vocoder             │
+    │ NVIDIA WaveGlow                     │
     │                                     │
-    │ ✓ GAN-based synthesis               │
-    │ ✓ High-fidelity reconstruction      │
+    │ ✓ Flow-based synthesis               │
+    │ ✓ Invertible transformations         │
+    │ ✓ Gaussian sampling                  │
     │ ✓ 22.05 kHz output                  │
     │                                     │
     │ ↓↓↓                                 │
@@ -277,8 +287,8 @@ model.py (Main Interface)
     ├── acoustic.py (Tacotron 2 Model) ⭐
     │   └── TTS.tts.models.tacotron2
     │
-    ├── vocoder.py (HiFi-GAN)
-    │   └── TTS.vocoder.models.gan
+    ├── vocoder.py (WaveGlow)
+    │   └── TTS.vocoder.models.wavegrad
     │
     └── utils.py (Audio I/O)
         └── soundfile, librosa, scipy
@@ -286,21 +296,76 @@ model.py (Main Interface)
 
 ## Performance Characteristics
 
-| Metric                 | Value                            |
-| ---------------------- | -------------------------------- |
-| **Inference Speed**    | ~1-2 sec for 10 sec speech (GPU) |
-| **GPU Memory**         | ~2 GB VRAM                       |
-| **Output Quality**     | 22.05 kHz PCM, 16-bit            |
-| **Maximum Batch Size** | 1 (single sample)                |
-| **Typical Latency**    | 0.5-2 seconds per utterance      |
+| Metric                 | Value                                    |
+| ---------------------- | ---------------------------------------- |
+| **Inference Speed**    | ~1-2 sec for 10 sec speech (GPU)         |
+| **GPU Memory**         | ~2 GB VRAM (inference), ~8 GB (training) |
+| **Output Quality**     | 22.05 kHz PCM, 16-bit                    |
+| **Maximum Batch Size** | 1 (inference), 32 (training)             |
+| **Typical Latency**    | 0.5-2 seconds per utterance              |
 
-## Key Improvements in This Version
+## Training from Scratch
 
-1. ✅ **Upgraded to Tacotron 2**: More robust than Glow-TTS for attention-based synthesis
-2. ✅ **Text Frontend**: Proper text normalization for better pronunciation
-3. ✅ **Enhanced Documentation**: Full architecture and usage docs
-4. ✅ **Better Error Handling**: Improved logging and debugging
-5. ✅ **Modular Design**: Easy to swap components or fine-tune
+### Dataset Requirements
+
+- **LJSpeech Dataset**: 13,100 audio clips, ~24 hours total
+- **Sample Rate**: 22.05 kHz
+- **Speaker**: Single female speaker
+- **Download**: https://keithito.com/LJ-Speech-Dataset/
+
+### Training Pipeline
+
+```
+1. Data Loading (dataset.py)
+   ├── Load audio + text pairs
+   ├── Compute mel spectrograms
+   └── Convert text to phonemes
+
+2. Acoustic Model Training (train.py)
+   ├── Tacotron 2 from scratch
+   ├── Epochs: 1000 (200-300 for good results)
+   ├── Batch Size: 32
+   └── Loss: L1 on mel spectrograms
+
+3. Vocoder Training (train.py)
+   ├── WaveGlow from scratch
+   ├── Epochs: 1000
+   ├── Batch Size: 16
+   └── Loss: Flow-based likelihood
+
+4. Inference (model.py)
+   └── Load trained checkpoints
+```
+
+### Training Commands
+
+```bash
+# Train acoustic model
+python -m src.speech.train --model acoustic --data_dir /path/to/LJSpeech-1.1
+
+# Train vocoder
+python -m src.speech.train --model vocoder --data_dir /path/to/LJSpeech-1.1
+
+# Train both
+python -m src.speech.train --model both --data_dir /path/to/LJSpeech-1.1
+```
+
+### Monitoring Training
+
+```bash
+tensorboard --logdir outputs/training/acoustic/logs
+tensorboard --logdir outputs/training/vocoder/logs
+```
+
+## Key Features
+
+1. ✅ **Training from Scratch**: Full control over model training
+2. ✅ **Tacotron 2 Architecture**: Attention-based sequence-to-sequence modeling
+3. ✅ **WaveGlow Vocoder**: Flow-based neural vocoder with invertible transformations
+4. ✅ **Text Frontend**: Proper text normalization for better pronunciation
+5. ✅ **Enhanced Documentation**: Full architecture, training, and usage docs
+6. ✅ **Better Error Handling**: Improved logging and debugging
+7. ✅ **Modular Design**: Easy to swap components, train, or fine-tune
 
 ---
 

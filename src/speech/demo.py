@@ -1,5 +1,5 @@
 """
-TTS Entry Point: Interactive demo with NVIDIA Tacotron 2 Acoustic Model.
+TTS Entry Point: Interactive demo with NVIDIA Tacotron 2 Acoustic Model (Trained from Scratch).
 
 Two-Stage Neural Text-to-Speech Pipeline:
 1. Text Frontend (NVIDIA English Cleaners): Normalize raw text
@@ -8,10 +8,12 @@ Two-Stage Neural Text-to-Speech Pipeline:
 
 2. Acoustic Model (NVIDIA Tacotron 2): Text/Phonemes → Mel Spectrograms
    - Uses attention-based sequence-to-sequence modeling
-   - Trained on LJSpeech dataset (22.5 kHz, ~24 hours)
+   - Trained from scratch on LJSpeech dataset (22.5 kHz, ~24 hours)
 
-3. Vocoder (HiFi-GAN): Mel Spectrograms → Audio Waveforms
-   - Converts mel spectrograms into time-domain audio using GAN
+3. Vocoder (NVIDIA WaveGlow): Mel Spectrograms → Audio Waveforms
+   - Flow-based neural vocoder using invertible transformations
+   - Gaussian sampling for high-quality audio generation
+   - Trained from scratch on LJSpeech dataset
 """
 import os
 import sys
@@ -24,7 +26,7 @@ from src.speech.model import TTSModel
 def main():
     print("\n" + "="*70)
     print(" PROJECT ASTRION: Neural Text-to-Speech Engine")
-    print(" Powered by NVIDIA Tacotron 2 & HiFi-GAN")
+    print(" Powered by NVIDIA Tacotron 2 & WaveGlow")
     print("="*70)
     
     # 1. Initialize the Model (Once)

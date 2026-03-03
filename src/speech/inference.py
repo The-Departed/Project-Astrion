@@ -1,9 +1,12 @@
 """
-Inference script for testing the TTS system.
+Inference script for testing the TTS system (Trained from Scratch).
 
 Usage:
     python inference.py "Your text here"
     python inference.py "Your text here" output.wav
+    
+With trained checkpoints:
+    python inference.py "Your text here" --acoustic_checkpoint path/to/acoustic.pt --vocoder_checkpoint path/to/vocoder.pt
     
 Example:
     python inference.py "Hello world, this is a test."
