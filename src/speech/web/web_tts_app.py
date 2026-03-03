@@ -8,7 +8,7 @@ import uuid
 
 app = Flask(__name__)
 
-OUTPUT_DIR = Path("outputs/web_tts")
+OUTPUT_DIR = Path("outputs/web_tts").absolute()
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 _tts_lock = threading.Lock()
@@ -122,7 +122,7 @@ def synthesize():
 
 @app.get("/audio/<path:filename>")
 def serve_audio(filename: str):
-    return send_from_directory(OUTPUT_DIR, filename, as_attachment=False)
+    return send_from_directory(str(OUTPUT_DIR), filename, as_attachment=False)
 
 
 if __name__ == "__main__":
