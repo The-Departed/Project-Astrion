@@ -46,6 +46,33 @@ Located in `src/speech/`, this module implements a complete TTS pipeline trained
 
 Modern neural TTS generation splits the workload into two distinct stages handled by separate neural networks:
 
+## 🚀 Installation & Execution
+
+### Prerequisites
+- Python 3.8+
+- pip
+
+### 1. Install Requirements
+Navigate to the project directory and install the required Python packages:
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Running the System
+
+**Run the Web Interface (Recommended):**
+```bash
+python src/speech/web/web_tts_app.py
+```
+*Then open http://127.0.0.1:5000 in your browser.*
+
+**Run via Command Line:**
+```bash
+python src/speech/cli/tts_inference.py "Your text here"
+```
+
+---
+
 ## 1. Dataset Description (LJSpeech-1.1)
 The system is trained on **LJSpeech-1.1**, a public-domain speech dataset consisting of 13,100 short audio clips featuring a single female speaker reading passages from non-fiction books.
 - **Duration**: ~24 hours of clean speech.
