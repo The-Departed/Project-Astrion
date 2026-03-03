@@ -96,44 +96,129 @@ The script provides an **interactive command-line interface** to pick an image f
 *   **Refinement**: `python -m src.refinement.refinement_runner`
 *   **Enrichment**: `python -m src.enrichment.enrichment_runner`
 
-### Training & Using TTS System
+### Training & Using TTS System (SimpleTTS + SimpleVocoder)
 
-**Quick Start**:
+#### **Setup**
+
+**Install Dependencies**:
 ```bash
-# Interactive guide for dataset validation, training, and inference
-python quickstart_tts.py
+pip install -r requirements.txt
 ```
 
-**Train Models from Scratch**:
+**Download LJSpeech Dataset** (optional, for training):
 ```bash
-# Download LJSpeech dataset
-wget https://data.keithito.com/data/speech/LJSpeech-1.1.tar.bz2
-tar -xvjf LJSpeech-1.1.tar.bz2
+python download_ljspeech.py
+```
+This downloads 13,100 real speech samples to `LJSpeech-1.1/` (1.3 GB).
 
-# Train both acoustic and vocoder models
-python examples/train_tts_example.py \
-    --mode both \
-    --data_dir LJSpeech-1.1 \
-    --epochs 1000
+---
+
+#### **Option 1: Web Interface (Recommended for Users)** 🌐
+
+Launch the interactive Flask web app with text input and gender voice selection:
+
+```bash
+python web_tts_app.py
 ```
 
-**Generate Speech**:
-```bash
-# Interactive synthesis
-python examples/inference_tts_example.py \
-    --interactive \
-    --acoustic_checkpoint outputs/training/acoustic/final_model.pt \
-    --vocoder_checkpoint outputs/training/vocoder/final_model.pt
+Then open your browser to: **http://127.0.0.1:5000**
 
-# Synthesize single text
-python examples/inference_tts_example.py \
-    "Hello, welcome to Project Astrion!" \
-    --acoustic_checkpoint outputs/training/acoustic/final_model.pt \
-    --vocoder_checkpoint outputs/training/vocoder/final_model.pt \
-    --output greeting.wav
+**Features**:
+- Text input (up to 500 characters)
+- Gender selection (Female: Zira/Jenny/Aria, Male: David/Mark/George)
+- Real-time speech synthesis with audio player
+- Download generated WAV files
+
+---
+
+#### **Option 2: Command-Line Synthesis**
+
+**Basic Usage**:
+```bash
+python tts_inference.py "Hello, welcome to Project Astrion!" --output greeting.wav
 ```
 
-**More Details**: See `examples/README.md` and `src/speech/TRAINING_GUIDE.md`
+**With Flags**:
+```bash
+# Force System.Speech SAPI fallback (faster on Windows)
+python tts_inference.py "Your text here" --output output.wav --force_sapi
+
+# Specify output directory
+python tts_inference.py "Your text here" --output_dir ./my_audio --force_sapi
+```
+
+**Output**: Generated WAV file with post-processing (DC removal, loudness normalization, stereo)
+
+---
+
+#### **Option 3: Train Models from Scratch**
+
+**Step 1: Train Acoustic Model (TTS)**:
+```bash
+python simple_train.py --epochs 20 --batch_size 8 --max_samples 5000
+```
+
+Output checkpoint: `outputs/simple_tts/model.pt`
+
+**Step 2: Train Vocoder**:
+```bash
+python train_vocoder.py --epochs 20 --batch_size 8 --max_samples 5000
+```
+
+Output checkpoint: `outputs/simple_tts/vocoder.pt`
+
+**Parameters**:
+- `--epochs`: Training epochs (default: 5)
+- `--batch_size`: Batch size (default: 8)
+- `--max_samples`: Max samples to use from LJSpeech (default: 512, max: 13100)
+- `--lr`: Learning rate (default: 0.001)
+- `--device`: `cuda` or `cpu` (auto-detected)
+
+**Step 3: Visualize Training Metrics**:
+```bash
+python plot_training_metrics.py
+```
+
+Generates 3 PNG plots in `outputs/simple_tts/metrics/plots/`:
+- `simple_tts_metrics.png` - TTS loss curves (MSE, MAE, RMSE, accuracy)
+- `vocoder_metrics.png` - Vocoder loss curves (L1, RMSE, SNR, accuracy)
+- `combined_metrics.png` - Overlaid loss and accuracy comparison
+
+---
+
+#### **Model Architecture**
+
+**SimpleTTS** (Text → Mel-Spectrogram):
+- Character-level embedding → Bidirectional GRU encoder → GRU decoder
+- Output: 80-bin mel-spectrogram at 86 Hz frame rate
+- Trained on LJSpeech with MSE loss
+
+**SimpleVocoder** (Mel-Spectrogram → Audio):
+- RNN-based mel upsampler
+- Upsampling factor: 256× (22050 Hz audio from ~86 Hz mel frames)
+- Trained on LJSpeech with L1 loss
+
+**Fallback Chain** (for robustness):
+1. Neural vocoder (trained)
+2. Windows System.Speech SAPI (high-quality, gender-based voice selection)
+3. Griffin-Lim phase reconstruction (backup)
+
+---
+
+#### **Key Files**
+
+| File | Purpose |
+|------|---------|
+| `simple_train.py` | Train acoustic TTS model |
+| `train_vocoder.py` | Train vocoder model |
+| `tts_inference.py` | Text-to-speech synthesis with fallback chain |
+| `web_tts_app.py` | Flask web interface |
+| `plot_training_metrics.py` | Visualize training metrics |
+| `templates/tts_index.html` | Web UI template |
+| `src/speech/model.py` | SimpleTTS architecture |
+| `src/speech/vocoder.py` | SimpleVocoder architecture |
+
+**More Details**: See [`src/speech/TRAINING_GUIDE.md`](src/speech/TRAINING_GUIDE.md) and [`src/speech/ARCHITECTURE.md`](src/speech/ARCHITECTURE.md)
 
 ---
 
