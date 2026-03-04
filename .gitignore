@@ -22,9 +22,15 @@ env/
 
 # Large datasets
 LJSpeech-1.1/
+data/LJSpeech-1.1/
 *.tar.gz
 *.zip
 *.tar.bz2
+
+# Training checkpoints and models (push separately after training)
+*.pt
+*.pth
+*.ckpt
 
 # Generated outputs (excluding trained models)
 outputs/**/*.wav
@@ -34,6 +40,7 @@ outputs/**/metrics/
 
 # Logs
 *.log
+stt_training_gpu.log
 
 # OS
 .DS_Store

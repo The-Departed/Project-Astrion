@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STT Recorder</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 700px; margin: 2rem auto; padding: 1rem; }
+    button { margin-right: 0.75rem; padding: 0.6rem 1.2rem; }
+    textarea { width: 100%; min-height: 140px; margin-top: 1rem; padding: 0.75rem; }
+    .status { margin-top: 1rem; color: #444; }
+  </style>
+</head>
+<body>
+  <h2>Speech-to-Text (CTC)</h2>
+  <p>Record from microphone, then transcribe using the trained STT model.</p>
+
+  <button id="recordBtn">Record</button>
+  <button id="stopBtn" disabled>Stop</button>
+
+  <div class="status" id="statusText">Status: Idle</div>
+
+  <label for="transcription"><strong>Transcribed text</strong></label>
+  <textarea id="transcription" placeholder="Transcription will appear here..."></textarea>
+
+  <script src="{{ url_for('static', filename='js/recorder.js') }}"></script>
+</body>
+</html>
