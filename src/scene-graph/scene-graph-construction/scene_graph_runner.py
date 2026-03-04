@@ -60,7 +60,13 @@ def run_scene_graph(
         detections = detector.predict(str(image_path), score_threshold=score_threshold)
         
         if len(detections) < 2:
-            LOGGER.warning(f"Not enough detections in {image_path} to form relations (<2). Skipping.")
+            LOGGER.warning(f"Not enough detections in {image_path} to form spatial relations (< 2). Inserting isolated node metadata.")
+            for det in detections:
+                all_triplets.append({
+                    "subject": det.label, "predicate": "exists_in", "object": "scene",
+                    "bbox_subject": det.bbox, "bbox_object": [0.0, 0.0, 0.0, 0.0],
+                    "confidence": det.score
+                })
             continue
             
         # 2. Neural Relation Prediction (ViT + Transformer + MLP)

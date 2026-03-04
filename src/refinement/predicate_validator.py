@@ -34,6 +34,12 @@ class PredicateValidator:
         if not self.connected:
             return True
 
+        # Skip Neo4j checks for purely visual/spatial predicates 
+        # (they won't be in a common sense graph)
+        visual_preds = ["overlapping", "inside", "on", "under", "left_of", "right_of", "near", "exists_in"]
+        if any(v in predicate.lower() for v in visual_preds):
+            return True
+
         # Normalize common visual predicates to CSKG predicates
         # ConceptNet uses AtLocation, RelatedTo, PartOf, etc.
         # WordNet uses hypernyms, etc.

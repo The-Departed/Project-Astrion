@@ -12,7 +12,7 @@ INPUT_SCENE_GRAPH = RESULTS_DIR / "raw_scene_graph.json"
 OUTPUT_SCENE_GRAPH = RESULTS_DIR / "refined_scene_graph.json"
 
 # Thresholds
-CONFIDENCE_THRESHOLD = 0.2
+CONFIDENCE_THRESHOLD = 0.05
 IOU_THRESHOLD = 0.8  
 SEMANTIC_SIMILARITY_THRESHOLD = 0.70 # Lowered to catch "man" vs "person" types
 

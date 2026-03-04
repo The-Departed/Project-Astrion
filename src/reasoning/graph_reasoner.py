@@ -1,10 +1,14 @@
 """
-Performs reasoning over the enriched scene graph using parsed query intents.
+Performs reasoning over the enriched scene graph using LLM and Neo4j Cypher querying.
 """
 import json
+import uuid
+from neo4j import GraphDatabase
+import google.generativeai as genai
+import os
 
 class GraphReasoner:
-    def __init__(self, enriched_graph_path: str):
+    def __init__(self, enriched_graph_path: str, neo4j_uri: str, neo4j_user: str, neo4j_password: str, api_key: str):
         self.graph_data = []
         try:
             with open(enriched_graph_path, 'r', encoding='utf-8') as f:
@@ -16,86 +20,112 @@ class GraphReasoner:
         except Exception as e:
             print(f"Error loading graph for reasoning: {e}")
 
-    def reason(self, intent: dict) -> str:
-        q_type = intent.get("query_type")
-        entity = intent.get("entity")
-        predicate = intent.get("predicate")
-
-        if not entity:
-            return "I couldn't understand the main subject of your question."
-
-        # Filter all triplets involving the targeted entity
-        entity_triplets = []
-        for t in self.graph_data:
-            s_label = t.get("subject", "").lower()
-            o_label = t.get("object", "").lower()
-            if entity in s_label or entity in o_label:
-                entity_triplets.append(t)
-
-        if not entity_triplets:
-            return f"I don't see any {entity} in the scene."
-
-        # 1. EXISTENCE
-        if q_type == "existence":
-            if predicate:
-                pred_search = predicate.replace("_", " ")
-                # Check if predicate exists for this entity
-                for t in entity_triplets:
-                    if pred_search in t.get("predicate", "").lower().replace("_", " "):
-                        return f"Yes, the {entity} is {pred_search}."
-                return f"No, I don't see the {entity} {pred_search}."
-            return f"Yes, I see a {entity} in the scene."
-
-        # 2. ATTRIBUTE
-        elif q_type == "attribute":
-            actions = []
-            for t in entity_triplets:
-                if entity in t.get("subject", "").lower():
-                    actions.append(t.get("predicate", "").replace("_", " "))
-            if actions:
-                # Deduplicate and format output
-                unique_actions = list(set(actions))
-                if len(unique_actions) == 1:
-                    return f"The {entity} is {unique_actions[0]}."
-                else:
-                    return f"The {entity} is " + ", ".join(unique_actions[:-1]) + " and " + unique_actions[-1] + "."
-            return f"I'm not exactly sure what the {entity} is doing."
-
-        # 3. RELATION
-        elif q_type == "relation":
-            if predicate:
-                pred_search = predicate.replace("_", " ")
-                objects = []
-                for t in entity_triplets:
-                    if entity in t.get("subject", "").lower() and pred_search in t.get("predicate", "").lower().replace("_", " "):
-                        objects.append(t.get("object", ""))
-                if objects:
-                    return f"The {entity} is {pred_search} the {objects[0]}."
-                return f"I don't see the {entity} {pred_search} anything."
-            
-            # General relation fallback
-            relations = []
-            for t in entity_triplets:
-                if entity in t.get("subject", "").lower():
-                    relations.append(f"{t.get('predicate')} {t.get('object')}")
-            if relations:
-                return f"The {entity} is " + " and ".join(list(set(relations))) + "."
+        # Setup Neo4j
+        self.driver = GraphDatabase.driver(neo4j_uri, auth=(neo4j_user, neo4j_password))
+        
+        # Setup Gemini
+        os.environ["GEMINI_API_KEY"] = api_key
+        genai.configure(api_key=api_key)
+        self.llm = genai.GenerativeModel('gemini-2.5-flash')
+        
+    def _upload_to_neo4j(self, session_id: str):
+        """Uploads the current graph to Neo4j tagged with a session ID."""
+        with self.driver.session() as session:
+            for t in self.graph_data:
+                subj = t.get("subject", "").replace("'", "\\'")
+                obj = t.get("object", "").replace("'", "\\'")
+                pred = t.get("predicate", "RELATED_TO").upper().replace(" ", "_").replace("'", "\\'")
                 
-            return f"I can't clearly see any relations for the {entity}."
+                query = f"""
+                MERGE (s:TempNode {{name: '{subj}', session_id: '{session_id}'}})
+                MERGE (o:TempNode {{name: '{obj}', session_id: '{session_id}'}})
+                MERGE (s)-[:{pred} {{session_id: '{session_id}'}}]->(o)
+                """
+                session.run(query)
 
-        # 4. CAUSAL
-        elif q_type == "causal":
-            causes = []
-            for t in entity_triplets:
-                # Based on CSK knowledge we enriched
-                pred_lower = t.get("predicate", "").lower()
-                if entity in t.get("subject", "").lower() and "cause" in pred_lower:
-                    causes.append(t.get("object", ""))
-                elif entity in t.get("object", "").lower() and "cause" in pred_lower:
-                    causes.append(t.get("subject", ""))
-                     
-            if causes:
-                return f"The {entity} might be doing that because of {causes[0]}."
-            return f"I don't have enough reasoning context to explain why."
+    def _cleanup_neo4j(self, session_id: str):
+        """Removes the temporary graph from Neo4j."""
+        with self.driver.session() as session:
+            session.run("MATCH (n:TempNode {session_id: $sid}) DETACH DELETE n", sid=session_id)
 
-        return "I didn't understand the question well enough to answer based on the scene."
+    def reason(self, question: str) -> str:
+        if not self.graph_data:
+            return "I don't have enough visual context to answer that."
+
+        session_id = str(uuid.uuid4())
+        
+        try:
+            # 1. Upload temporal graph to Neo4j
+            self._upload_to_neo4j(session_id)
+            
+            # 2. Extract schema for LLM
+            preds = set([t.get("predicate", "").upper().replace(" ", "_") for t in self.graph_data])
+            nodes = set([t.get("subject", "") for t in self.graph_data] + [t.get("object", "") for t in self.graph_data])
+            
+            schema_info = f"""
+            Node Label: TempNode
+            Node Properties: name (String), session_id (String)
+            Available Nodes (names): {', '.join(nodes)}
+            Available Relationship Types: {', '.join(preds)}
+            Session ID to filter on: {session_id}
+            """
+
+            # 3. LLM Generates Cypher
+            prompt_cypher = f"""
+            You are an expert Neo4j Cypher query generator.
+            Generate a Cypher query to answer the following question.
+            
+            Question: {question}
+            
+            Schema Context:
+            {schema_info}
+            
+            Rules:
+            1. ONLY query nodes with label `TempNode`.
+            2. ALWAYS include the filter `session_id = '{session_id}'` on ALL nodes and relationships you MATCH.
+            3. Do not use any string matching functions like `toLower()` unless absolutely necessary, prefer direct matches or `CONTAINS`.
+            4. Output ONLY the raw Cypher query text, with NO markdown formatting, NO backticks, and NO explanations.
+            
+            Example Format:
+            MATCH (n:TempNode {{session_id: '{session_id}'}})-[r {{session_id: '{session_id}'}}]->(m:TempNode {{session_id: '{session_id}'}}) WHERE n.name = 'cat' RETURN m.name, type(r)
+            """
+            
+            cypher_resp = self.llm.generate_content(prompt_cypher)
+            cypher_query = cypher_resp.text.strip().replace('```cypher', '').replace('```', '').strip()
+            
+            print("Generated Cypher Query:", cypher_query)
+            
+            # 4. Execute Cypher
+            with self.driver.session() as session:
+                result = session.run(cypher_query)
+                records = [dict(record) for record in result]
+            
+            print("Query Results:", records)
+            
+            # 5. LLM Generates Natural Answer
+            prompt_answer = f"""
+            You are a helpful AI assistant analyzing a scene graph.
+            A user asked: "{question}"
+            
+            We ran a graph database query and obtained the following raw results representing the objects and relationships in the scene:
+            {str(records)}
+            
+            Based ONLY on the results above, answer the user's question clearly, concisely, and conversationally in one or two sentences. 
+            Do not mention the graph, cypher, query, or database. If the results are empty, state that you cannot see evidence in the scene to answer the question.
+            """
+            
+            answer_resp = self.llm.generate_content(prompt_answer)
+            final_answer = answer_resp.text.strip()
+            
+            return final_answer
+            
+        except Exception as e:
+            error_msg = str(e)
+            print(f"Error reasoning over Neo4j with LLM: {error_msg}")
+            raise RuntimeError(f"Reasoning Error: {error_msg}") from e
+        finally:
+            # 6. Cleanup
+            self._cleanup_neo4j(session_id)
+
+    def close(self):
+        self.driver.close()
