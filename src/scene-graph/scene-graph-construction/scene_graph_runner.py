@@ -1,6 +1,6 @@
-"""Entrypoint for scene graph construction stage.
-Loads Faster R-CNN detections, infers pairwise spatial relations,
-builds triplets, and saves them to raw_scene_graph.json.
+"""Entrypoint for neural scene graph construction stage.
+Loads YOLO detections, extracts ViT ROI features, infers pairwise spatial 
+relations via context Transformer+MLP, builds triplets, and saves to raw_scene_graph.json.
 """
 
 from __future__ import annotations
@@ -11,13 +11,17 @@ import sys
 from pathlib import Path
 from typing import List
 
+from PIL import Image
+import torch
+
 # Ensure local imports work regardless of current working directory
 CUR_DIR = Path(__file__).resolve().parent
 if str(CUR_DIR) not in sys.path:
     sys.path.insert(0, str(CUR_DIR))
 
-from detector import FasterRCNNDetector
+from detector import YoloDetector
 from graph_builder import build_triplets, save_triplets
+from relation_infer import NeuralRelationPredictor
 
 LOGGER = logging.getLogger(__name__)
 
@@ -39,17 +43,38 @@ def run_scene_graph(
     score_threshold: float = 0.2,
     device: str | None = None,
 ) -> None:
-    detector = FasterRCNNDetector(weights_path=weights_path, score_threshold=score_threshold, device=device)
+    compute_device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+    
+    # Initialize YOLO and Neural Relation models
+    LOGGER.info(f"Initializing Neural Pipeline on {compute_device}")
+    detector = YoloDetector(weights_path=weights_path, score_threshold=score_threshold, device=str(compute_device))
+    relation_predictor = NeuralRelationPredictor(device=compute_device)
+
     all_triplets = []
+    
     for image_path in inputs:
+        LOGGER.info(f"Processing image: {image_path}")
+        image = Image.open(image_path).convert("RGB")
+        
+        # 1. Object Detection (YOLO26n / YOLO context)
         detections = detector.predict(str(image_path), score_threshold=score_threshold)
-        triplets = build_triplets(detections)
+        
+        if len(detections) < 2:
+            LOGGER.warning(f"Not enough detections in {image_path} to form relations (<2). Skipping.")
+            continue
+            
+        # 2. Neural Relation Prediction (ViT + Transformer + MLP)
+        relations = relation_predictor.predict_relations(image, detections)
+        
+        # 3. Build Triplets and aggregate
+        triplets = build_triplets(detections, relations)
         all_triplets.extend(triplets)
+        
     save_triplets(all_triplets, output_path)
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Scene graph construction runner")
+    parser = argparse.ArgumentParser(description="Neural Scene graph construction runner")
     parser.add_argument(
         "--input",
         required=True,
@@ -58,7 +83,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--weights",
         default=None,
-        help="Path to Faster R-CNN trained weights (.pth).",
+        help="Path to YOLO trained weights. If omitted, searches dynamically.",
     )
     parser.add_argument(
         "--score-threshold",
@@ -87,11 +112,14 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args = parse_args()
+    
     input_path = Path(args.input).resolve()
     images = _gather_images(input_path)
     if not images:
         raise FileNotFoundError(f"No images found at {input_path}")
+        
     output_path = Path(args.output).resolve()
+    
     run_scene_graph(
         inputs=images,
         output_path=output_path,
@@ -99,7 +127,7 @@ def main() -> None:
         score_threshold=args.score_threshold,
         device=args.device,
     )
-    LOGGER.info("Raw scene graph written to %s", output_path)
+    LOGGER.info(f"Raw scene graph written to {output_path}")
 
 
 if __name__ == "__main__":

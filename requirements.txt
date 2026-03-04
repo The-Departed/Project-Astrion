@@ -39,3 +39,4 @@ python-dotenv>=1.0.0
 # Web App
 flask>=3.0.0
 pyttsx3>=2.90
+ultralytics>=8.0.0

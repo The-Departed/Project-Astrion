@@ -1,14 +1,13 @@
-"""Scene graph construction: pair objects and build triplets."""
+"""Scene graph construction: pair objects and build triplets using neural relations."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List
+from typing import List, Tuple
 
 from detector import Detection
-from relation_infer import infer_predicate
 
 
 @dataclass
@@ -33,24 +32,35 @@ class Triplet:
         }
 
 
-def build_triplets(detections: List[Detection]) -> List[Triplet]:
+def build_triplets(
+    detections: List[Detection],
+    relations: List[Tuple[int, int, str, float]],
+) -> List[Triplet]:
+    """Combines detections and neural relations into Triplets.
+    
+    relations is a list of (sub_idx, obj_idx, predicate, predicate_score).
+    confidence is computed as min(det_sub.score, det_obj.score) * predicate_score.
+    """
     triplets: List[Triplet] = []
-    for i, det_sub in enumerate(detections):
-        for j, det_obj in enumerate(detections):
-            if i == j:
-                continue
-            predicate = infer_predicate(tuple(det_sub.bbox), tuple(det_obj.bbox))
-            confidence = min(det_sub.score, det_obj.score)
-            triplets.append(
-                Triplet(
-                    subject=det_sub.label,
-                    predicate=predicate,
-                    object=det_obj.label,
-                    bbox_subject=det_sub.bbox,
-                    bbox_object=det_obj.bbox,
-                    confidence=confidence,
-                )
+    
+    for sub_idx, obj_idx, predicate, pred_score in relations:
+        det_sub = detections[sub_idx]
+        det_obj = detections[obj_idx]
+        
+        # Neural confidence computation
+        confidence = min(det_sub.score, det_obj.score) * pred_score
+        
+        triplets.append(
+            Triplet(
+                subject=det_sub.label,
+                predicate=predicate,
+                object=det_obj.label,
+                bbox_subject=det_sub.bbox,
+                bbox_object=det_obj.bbox,
+                confidence=confidence,
             )
+        )
+        
     return triplets
 
 
