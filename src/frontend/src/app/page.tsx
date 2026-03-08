@@ -17,6 +17,8 @@ export default function Home() {
   const [modelChoice, setModelChoice] = useState("after");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [isVideo, setIsVideo] = useState(false);
+  const [temporalContext, setTemporalContext] = useState("");
 
   const [isPerceiving, setIsPerceiving] = useState(false);
   const [perceptionData, setPerceptionData] = useState<any>(null);
@@ -79,9 +81,11 @@ export default function Home() {
       const file = e.target.files[0];
       setImageFile(file);
       setImagePreview(URL.createObjectURL(file));
+      setIsVideo(file.type.startsWith("video/"));
       setPerceptionData(null);
       setReasoningResult(null);
       setShowDetections(false);
+      setTemporalContext("");
     }
   };
 
@@ -91,10 +95,12 @@ export default function Home() {
 
     try {
       const formData = new FormData();
-      formData.append("image", imageFile);
+      formData.append(isVideo ? "video" : "image", imageFile);
       formData.append("model_choice", modelChoice);
 
-      const response = await fetch("http://localhost:5000/api/perceive", {
+      const endpoint = isVideo ? "http://localhost:5000/api/perceive_video" : "http://localhost:5000/api/perceive";
+
+      const response = await fetch(endpoint, {
         method: "POST",
         body: formData
       });
@@ -102,7 +108,8 @@ export default function Home() {
       const data = await response.json();
       if (response.ok) {
         setPerceptionData(data);
-        setShowDetections(true);
+        if (data.temporal_context) setTemporalContext(data.temporal_context);
+        setShowDetections(!isVideo); // Draw boxes mainly for static images
       } else {
         alert("Error in Perception Pipeline: " + data.error);
       }
@@ -255,6 +262,7 @@ export default function Home() {
       const formData = new FormData();
       formData.append("audio", new File([audioBlob], "question.wav", { type: "audio/wav" }));
       formData.append("enriched_sg_path", perceptionData.enriched_sg_path);
+      if (temporalContext) formData.append("temporal_context", temporalContext);
 
       const response = await fetch("http://localhost:5000/api/reason", {
         method: "POST",
@@ -378,14 +386,20 @@ export default function Home() {
             {!imagePreview ? (
               <label className="upload-zone" style={{ flexGrow: 1, justifyContent: 'center' }}>
                 <UploadCloud size={48} color="var(--text-secondary)" />
-                <span style={{ fontWeight: 500, fontSize: '1.1rem' }}>Select or drag image here</span>
-                <p>Limit 200MB • JPG, JPEG, PNG, WEBP</p>
-                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageChange} />
+                <span style={{ fontWeight: 500, fontSize: '1.1rem' }}>Select or drag image/video here</span>
+                <p>Limit 200MB • JPG, PNG, WEBP, MP4, WEBM</p>
+                <input type="file" accept="image/*,video/mp4,video/webm" onChange={handleImageChange} />
               </label>
             ) : (
               <div className="image-canvas-container">
-                <img ref={imgRef} src={imagePreview} alt="Selected scene" />
-                <canvas ref={canvasRef} />
+                {isVideo ? (
+                  <video src={imagePreview} controls style={{ maxWidth: '100%', maxHeight: '600px' }} />
+                ) : (
+                  <>
+                    <img ref={imgRef} src={imagePreview} alt="Selected scene" />
+                    <canvas ref={canvasRef} />
+                  </>
+                )}
               </div>
             )}
 
