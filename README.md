@@ -42,8 +42,14 @@ When the user wants to understand the image dynamically, they utilize the Next.j
    - The system utilizes the `GraphReasoner` object. The active Neo4j schema bounds, current temporal graph states, and the STT transcription are forwarded as an extensive prompt payload.
    - **Google Gemini 2.5 Flash** operates as a Cypher translating layer: It synthesizes a deterministic Cypher query, runs it instantly against the active database session, extracts Neo4j metric results, and shapes a natural language sentence (e.g., "The cat is currently sitting on the red chair.").
 3. **Synthetic Generative Audio (TTS)**:
-   - The text answer is piped back into the **Coqui FastPitch (Tacotron 2 variation)** acoustic engine combined with a HiFi-GAN Vocoder. 
    - Synthesizes complex phonemic IPAs directly to 22.05kHz `.wav` buffers in faster-than-real-time rendering.
+
+### Phase IV: Spatio-Temporal Video Processing
+To upgrade from static frames to dynamic temporal understanding, the system orchestrates a rolling graph memory.
+1. **Dynamic Frame Sampler**: Bypasses total CPU exhaustion by stepping through video data selectively (e.g. 5fps intervals).
+2. **ByteTrack IoU Identification**: Preserves physical bounding box IDs (e.g., `person_17`, `dog_3`) linearly across hundreds of neural extraction frames.
+3. **Temporal Graph Builder**: Mathematically extracts relational action deltas (`[Appearance]`, `[Disappearance]`, `[Movement]`, `[Action Transitions]`) by comparing `Graph_t` to `Graph_t-1`. 
+4. **Graph Memory Cache**: Pushes active Neo4j-verified JSON graphs into a temporal sliding window, feeding Gemini 2.5 Flash an aggregated "History of Action" allowing questions like *"Did the dog sit down?"* to be contextually answered despite the dog currently standing.
 
 ### Application Stack Outline
 * **Backend Infrastructure**: `Flask REST API` deployed on `0.0.0.0:5000` executing heavyweight PyTorch computational matrices asynchronously.
@@ -97,10 +103,10 @@ npm run dev
 ### Step 1: Navigating the User Interface
 Open `http://localhost:3000` in a web browser. You will observe two primary navigation suites: **Scene Perception** and **Interrogation & Reasoning**.
 
-### Step 2: Extracting a Scene Graph
+### Step 2: Extracting a Scene Graph (Images & Video)
 1. Ensure the "Scene Perception" tab is active.
 2. Set your physical YOLO weights: Selecting between **After Augmentation** (Custom tuned) or **Before Augmentation** (Stock baseline).
-3. Upload an target image matrix via the Drag-and-Drop system. 
+3. Upload an target image matrix (JPG/PNG) or Video File (MP4/WEBM) via the Drag-and-Drop system. 
 4. Trigger the pipeline. Observe the right-side data-grid rendering:
    - Evaluated visual bounding structures overlayed accurately on the HTML Canvas.
    - Categorical tabular JSON breakdowns (Raw, Refined, Enriched).
@@ -125,8 +131,9 @@ Open `http://localhost:3000` in a web browser. You will observe two primary navi
 │   │   └───api.py               # Flask RESTful Bridge (Model entrypoint)
 │   ├───reasoning/               # Cypher Generation / Gemini Pipeline
 │   ├───speech/                  # Coqui TTS / STT audio logic
-│   └───scene-graph/             
-│       ├───results/             # Temporary outputs (.json graphs, .wav voices)
-│       └───yolo/                # Weights for Perception Pipelines (.pt files)
+│   ├───scene-graph/             
+│   │   ├───results/             # Temporary outputs (.json graphs, .wav voices)
+│   │   └───yolo/                # Weights for Perception Pipelines (.pt files)
+│   └───video/                   # Temporal Object Tracking & SAMplers
 └───requirements.txt             # Python Package Listing
 ```
