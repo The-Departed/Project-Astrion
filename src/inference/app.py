@@ -79,7 +79,7 @@ def draw_bboxes_on_image(image_path, triplets):
     return img
 
 
-def process_image_pipeline(image_path: Path):
+def process_image_pipeline(image_path: Path, weights_path: str = None):
     """Execute Scene Graph Extraction, Refinement, and Enrichment."""
     sg_results_dir = BASE_DIR / "src" / "scene-graph" / "results"
     sg_results_dir.mkdir(parents=True, exist_ok=True)
@@ -89,7 +89,7 @@ def process_image_pipeline(image_path: Path):
     enriched_sg_path = sg_results_dir / "enriched_scene_graph.json"
 
     with st.spinner("⏳ Constructing Neural Scene Graph (YOLO + ViT)..."):
-        run_scene_graph(inputs=[image_path], output_path=raw_sg_path, score_threshold=0.2, device="cpu")
+        run_scene_graph(inputs=[image_path], output_path=raw_sg_path, weights_path=weights_path, score_threshold=0.2, device="cpu")
         
     with st.spinner("⏳ Modulating Scene Graph Refinement..."):
         loader = RefinementLoader(raw_sg_path)
@@ -124,12 +124,29 @@ def main():
         st.session_state.enriched_triplets = []
     if "uploaded_img_path" not in st.session_state:
         st.session_state.uploaded_img_path = None
+    if "last_weights" not in st.session_state:
+        st.session_state.last_weights = None
         
     # --- UI Layout ---
     col1, col2 = st.columns([1, 1], gap="large")
     
     with col1:
         st.subheader("1. Scene Perception")
+        
+        st.markdown("**Core Architecture Configuration**")
+        weights_dir = BASE_DIR / "src" / "scene-graph" / "yolo" / "yolo_results"
+        model_choice = st.radio(
+            "Select YOLO Detection Weights",
+            options=["After Augmentation (yolo26n/New)", "Before Augmentation (yolo26n/Old)"],
+            index=0,
+            horizontal=True
+        )
+        
+        if model_choice == "After Augmentation (yolo26n/New)":
+            selected_weights = str(weights_dir / "yolo26n_after_augmentation" / "weights" / "best.pt")
+        else:
+            selected_weights = str(weights_dir / "yolo26n_before_augmentation" / "weights" / "best.pt")
+
         uploaded_file = st.file_uploader("Upload an Image", type=["jpg", "jpeg", "png", "webp"])
         
         if uploaded_file is not None:
@@ -139,9 +156,10 @@ def main():
             with open(temp_img_path, "wb") as f:
                 f.write(uploaded_file.getbuffer())
                 
-            if st.session_state.uploaded_img_path != str(temp_img_path) or st.button("Re-run Perception"):
+            if st.session_state.uploaded_img_path != str(temp_img_path) or st.session_state.last_weights != selected_weights or st.button("Re-run Perception"):
                 st.session_state.uploaded_img_path = str(temp_img_path)
-                enr_sg_path, raw_trips, ref_trips, enr_trips = process_image_pipeline(temp_img_path)
+                st.session_state.last_weights = selected_weights
+                enr_sg_path, raw_trips, ref_trips, enr_trips = process_image_pipeline(temp_img_path, weights_path=selected_weights)
                 st.session_state.enriched_sg_path = enr_sg_path
                 st.session_state.raw_triplets = raw_trips
                 st.session_state.refined_triplets = ref_trips

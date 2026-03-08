@@ -1,0 +1,41 @@
+============================================================
+YOLO26n Training Summary - After Augmentation
+============================================================
+
+Total Epochs: 50
+
+--- Best Metrics ---
+Best mAP50-95: 0.3677 (Epoch 50)
+Best mAP50:    0.5218
+Best Precision: 0.6403
+Best Recall:    0.4734
+
+--- Final Epoch Metrics ---
+train/box_loss: 1.397830
+train/cls_loss: 1.536590
+train/dfl_loss: 0.010710
+metrics/precision(B): 0.634660
+metrics/recall(B): 0.473390
+metrics/mAP50(B): 0.521830
+metrics/mAP50-95(B): 0.367690
+val/box_loss: 1.407290
+val/cls_loss: 1.537780
+val/dfl_loss: 0.011740
+lr/pg0: 0.000894
+lr/pg1: 0.000298
+lr/pg2: 0.000894
+lr/pg3: 0.000298
+lr/pg4: 0.000894
+lr/pg5: 0.000298
+lr/pg6: 0.000894
+lr/pg7: 0.000298
+
+--- Training Losses (Final Epoch) ---
+train/box_loss: 1.397830
+train/cls_loss: 1.536590
+train/dfl_loss: 0.010710
+
+--- Validation Losses (Final Epoch) ---
+val/box_loss: 1.407290
+val/cls_loss: 1.537780
+val/dfl_loss: 0.011740
