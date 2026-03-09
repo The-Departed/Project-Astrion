@@ -36,16 +36,23 @@ def transcribe_endpoint():
     if not audio_file.filename:
         return jsonify({"error": "Empty filename"}), 400
 
-    if not MODEL_PATH.exists():
-        return jsonify({"error": f"STT model not found at {MODEL_PATH}"}), 500
+    use_fallback = not MODEL_PATH.exists()
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         tmp_path = Path(tmp.name)
         audio_file.save(tmp_path)
 
     try:
-        text = transcribe_audio(tmp_path, MODEL_PATH)
-        return jsonify({"transcription": text})
+        if use_fallback:
+            import speech_recognition as sr
+            recognizer = sr.Recognizer()
+            with sr.AudioFile(str(tmp_path)) as source:
+                audio_data = recognizer.record(source)
+            text = recognizer.recognize_google(audio_data)
+            return jsonify({"transcription": text, "fallback_used": True})
+        else:
+            text = transcribe_audio(tmp_path, MODEL_PATH)
+            return jsonify({"transcription": text, "fallback_used": False})
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
     finally:

@@ -12,7 +12,7 @@ import sys
 import scipy.io.wavfile as wavfile
 
 # Import models
-sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parent.parent / "simplified"))
 from simple_train import SimpleTTS
 from vocoder import SimpleVocoder
 
