@@ -15,4 +15,4 @@ Metric               Before Aug (Final)   After Aug (Final)    Delta
 mAP50-95             0.3351               0.3677               +0.0326         
 mAP50                0.4814               0.5218               +0.0405         
 Precision            0.6179               0.6347               +0.0168         
-Recall               0.4450               0.4734               +0.0284         
+Recall               0.4450               0.4734               +0.0284 

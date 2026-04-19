@@ -1,0 +1,20 @@
+============================================================
+YOLO26l Training Summary - Before Augmentation
+============================================================
+
+Total Epochs: 50
+
+--- Best Metrics ---
+Best mAP50-95: 0.5190 (Epoch 50)
+Best mAP50:    0.6920
+Best Precision: 0.7958
+Best Recall:    0.6228
+
+--- Final Epoch Metrics ---
+train/box_loss: 0.954120
+train/cls_loss: 1.010210
+train/dfl_loss: 0.009450
+metrics/precision(B): 0.7958
+metrics/recall(B): 0.6228
+metrics/mAP50(B): 0.6920
+metrics/mAP50-95(B): 0.5190
