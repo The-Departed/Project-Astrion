@@ -73,21 +73,22 @@ class GraphReasoner:
             # 3. LLM Generates Cypher
             prompt_cypher = f"""
             You are an expert Neo4j Cypher query generator.
-            Generate a Cypher query to answer the following question.
+            Generate a Cypher query to retrieve information to answer the following question.
             
             Question: {question}
             
             Schema Context:
             {schema_info}
             
-            Rules:
-            1. ONLY query nodes with label `TempNode`.
-            2. ALWAYS include the filter `session_id = '{session_id}'` on ALL nodes and relationships you MATCH.
-            3. Do not use any string matching functions like `toLower()` unless absolutely necessary, prefer direct matches or `CONTAINS`.
-            4. Output ONLY the raw Cypher query text, with NO markdown formatting, NO backticks, and NO explanations.
+            CRITICAL RULES TO AVOID EMPTY RESULTS:
+            1. ONLY query nodes with label `TempNode` and ALWAYS filter by `session_id = '{session_id}'`.
+            2. DO NOT use strict relationship types (e.g., `[:CAPABLEOF]`). ALWAYS use generic relationships `-[r {{session_id: '{session_id}'}}]-` or `-[r]-` (but remember to filter `r.session_id` if returning it, or just use `-[r {{session_id: '{session_id}'}}]-`).
+            3. DO NOT use strict `name = '...'` or `IN [...]` for target nodes. Instead, broaden your search by returning the entire local subgraph (e.g. `RETURN n.name, type(r), m.name`).
+            4. If the user asks about an object (e.g., "what is the person doing"), just MATCH the person node using `CONTAINS` and RETURN all its connected nodes and relationships.
+            5. Output ONLY the raw Cypher query text, with NO markdown formatting, NO backticks, and NO explanations.
             
             Example Format:
-            MATCH (n:TempNode {{session_id: '{session_id}'}})-[r {{session_id: '{session_id}'}}]->(m:TempNode {{session_id: '{session_id}'}}) WHERE n.name = 'cat' RETURN m.name, type(r)
+            MATCH (n:TempNode {{session_id: '{session_id}'}})-[r {{session_id: '{session_id}'}}]-(m:TempNode {{session_id: '{session_id}'}}) WHERE toLower(n.name) CONTAINS 'person' OR toLower(n.name) CONTAINS 'cat' RETURN n.name, type(r), m.name LIMIT 50
             """
             
             cypher_resp = self.llm.generate_content(prompt_cypher)
@@ -104,14 +105,17 @@ class GraphReasoner:
             
             # 5. LLM Generates Natural Answer
             prompt_answer = f"""
-            You are a helpful AI assistant analyzing a scene graph.
+            You are an advanced Neuro-Symbolic Synthesizer.
             A user asked: "{question}"
             
-            We ran a graph database query and obtained the following raw results representing the objects and relationships in the scene:
-            {str(records)}
+            We ran a graph query and got these raw spatial/logical relationships: {str(records)}
             
-            Based ONLY on the results above, answer the user's question clearly, concisely, and conversationally in one or two sentences. 
-            Do not mention the graph, cypher, query, or database. If the results are empty, state that you cannot see evidence in the scene to answer the question.
+            EXTREMELY STRICT INSTRUCTIONS:
+            1. NEVER literally list out the relationships or raw objects (e.g. ABSOLUTELY DO NOT say "The person is inside a tennis racket" or "capable of noting small details").
+            2. Spatial models often yield physically nonsensical edges (like a person "inside" a racket due to bounding box overlap). IGNORE the verbs/edges entirely!
+            3. Look exclusively at the core nouns/objects involved (e.g., person, tennis racket, sports ball) and DEDUCE the single most logical real-world human action.
+            4. If the objects are 'person', 'tennis racket', and 'sports ball', your ONLY answer should be something like: "The person is playing tennis."
+            5. Output exactly one natural, conversational sentence giving the final deduced action. Do not explain your logic.
             """
             
             answer_resp = self.llm.generate_content(prompt_answer)

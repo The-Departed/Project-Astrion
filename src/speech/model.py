@@ -4,7 +4,6 @@ Master TTS Model Wrapper - Robust Neural Implementation
 import os
 import torch
 import torch.nn as nn
-from TTS.api import TTS
 
 class TTSModel:
     """
@@ -23,6 +22,7 @@ class TTSModel:
             
         print(f"[TTS] Loading pretrained FastPitch models onto {self.device}...")
         try:
+            from TTS.api import TTS
             # We use FastPitch for extremely robust, high-quality, real-time single-speaker neural speech
             self.tts = TTS(model_name="tts_models/en/ljspeech/fast_pitch").to(self.device)
             print("[TTS] Engine Loaded Successfully!")

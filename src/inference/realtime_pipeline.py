@@ -30,17 +30,31 @@ from src.reasoning.qa_engine import QAEngine
 def run_stt(audio_path: str) -> str:
     """
     Fallback STT implementation using python's speech_recognition.
-    Since existing TTS logic triggers pyttsx3 fallback or Coqui, 
-    we implement a pure python fallback here for raw STT parsing.
+    Safely transcodes WEBM/OGG browser inputs to pristine PCM WAV first.
     """
     try:
         import speech_recognition as sr
+        import subprocess
+        
+        # Next.js sends .webm. Transcode using our static ffmpeg binary!
+        try:
+            import imageio_ffmpeg
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+            wav_path = audio_path + "_converted.wav"
+            subprocess.run(
+                [ffmpeg_exe, "-y", "-i", audio_path, "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", wav_path],
+                capture_output=True, check=True
+            )
+            audio_path = wav_path
+        except Exception as ffmpeg_err:
+            print(f"FFmpeg conversion skipped/failed: {ffmpeg_err}")
+
         recognizer = sr.Recognizer()
         with sr.AudioFile(audio_path) as source:
             audio_data = recognizer.record(source)
-            # using google web STT as an offline fallback/simple API wrapper replacement 
             text = recognizer.recognize_google(audio_data)
             return text
+            
     except ImportError:
         print("SpeechRecognition library not installed. Falling back to default transcribed text.")
         return "What is the cat sitting on?"

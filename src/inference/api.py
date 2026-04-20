@@ -2,7 +2,12 @@ import os
 os.environ["TF_USE_LEGACY_KERAS"] = "1"
 os.environ["USE_TORCH"] = "1"
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
-os.environ["GEMINI_API_KEY"] = "AIzaSyBPpePoBF6teyLDs9fKdp6NP_Wn7HSbWxM"
+from dotenv import load_dotenv
+load_dotenv()
+
+gemini_key = os.getenv("GEMINI_API_KEY")
+if gemini_key:
+    os.environ["GEMINI_API_KEY"] = gemini_key
 
 import sys
 import json
