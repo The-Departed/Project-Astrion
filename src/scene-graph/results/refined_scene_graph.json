@@ -3,7 +3,7 @@
     "triplets": [
         {
             "subject": "person",
-            "predicate": "inside",
+            "predicate": "NEAR",
             "object": "tennis racket",
             "bbox_subject": [
                 193.19384765625,
@@ -17,11 +17,11 @@
                 1602.4053955078125,
                 484.8857116699219
             ],
-            "confidence": 0.13525732305110338
+            "confidence": 0.12415346558089624
         },
         {
             "subject": "person",
-            "predicate": "right_of",
+            "predicate": "NEAR",
             "object": "sports ball",
             "bbox_subject": [
                 193.19384765625,
@@ -35,11 +35,11 @@
                 1515.123046875,
                 407.4171142578125
             ],
-            "confidence": 0.10284434133853892
+            "confidence": 0.10722526168804336
         },
         {
             "subject": "person",
-            "predicate": "right_of",
+            "predicate": "NEAR",
             "object": "sports ball",
             "bbox_subject": [
                 193.19384765625,
@@ -53,11 +53,11 @@
                 1514.44189453125,
                 408.3631896972656
             ],
-            "confidence": 0.07116202928941506
+            "confidence": 0.07281794317320855
         },
         {
             "subject": "tennis racket",
-            "predicate": "inside",
+            "predicate": "NEAR",
             "object": "person",
             "bbox_subject": [
                 1168.162841796875,
@@ -71,11 +71,11 @@
                 1474.0889892578125,
                 1050.8931884765625
             ],
-            "confidence": 0.12764608674476818
+            "confidence": 0.1283577981146511
         },
         {
             "subject": "tennis racket",
-            "predicate": "inside",
+            "predicate": "NEAR",
             "object": "sports ball",
             "bbox_subject": [
                 1168.162841796875,
@@ -89,11 +89,11 @@
                 1515.123046875,
                 407.4171142578125
             ],
-            "confidence": 0.10656918551323713
+            "confidence": 0.10749935800740218
         },
         {
             "subject": "tennis racket",
-            "predicate": "near",
+            "predicate": "NEAR",
             "object": "sports ball",
             "bbox_subject": [
                 1168.162841796875,
@@ -107,11 +107,11 @@
                 1514.44189453125,
                 408.3631896972656
             ],
-            "confidence": 0.07140952737901918
+            "confidence": 0.07297441817589956
         },
         {
             "subject": "sports ball",
-            "predicate": "inside",
+            "predicate": "NEAR",
             "object": "person",
             "bbox_subject": [
                 1459.494873046875,
@@ -125,11 +125,11 @@
                 1474.0889892578125,
                 1050.8931884765625
             ],
-            "confidence": 0.13939857442332482
+            "confidence": 0.10684963425637761
         },
         {
             "subject": "sports ball",
-            "predicate": "inside",
+            "predicate": "NEAR",
             "object": "tennis racket",
             "bbox_subject": [
                 1459.494873046875,
@@ -143,11 +143,11 @@
                 1602.4053955078125,
                 484.8857116699219
             ],
-            "confidence": 0.14171345866134288
+            "confidence": 0.1055712089703178
         },
         {
             "subject": "sports ball",
-            "predicate": "inside",
+            "predicate": "NEAR",
             "object": "person",
             "bbox_subject": [
                 1459.61962890625,
@@ -161,11 +161,11 @@
                 1474.0889892578125,
                 1050.8931884765625
             ],
-            "confidence": 0.09447120449372814
+            "confidence": 0.07399257064881892
         },
         {
             "subject": "sports ball",
-            "predicate": "inside",
+            "predicate": "NEAR",
             "object": "tennis racket",
             "bbox_subject": [
                 1459.61962890625,
@@ -179,7 +179,7 @@
                 1602.4053955078125,
                 484.8857116699219
             ],
-            "confidence": 0.09651342789875494
+            "confidence": 0.07263277557830072
         }
     ]
 }

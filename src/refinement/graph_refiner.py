@@ -59,15 +59,17 @@ class GraphRefiner:
                     dropped.append(tri)
                     continue
 
-            # 4. Predicate Plausibility (Knowledge Graph)
+            # 4. Predicate Plausibility & Auto-Morphing (Knowledge Graph)
             if Mode["USE_KNOWLEDGE"] and self.predicate_val:
-                if not self.predicate_val.is_plausible(subject, predicate, obj):
-                    # We only drop if we are reasonably sure it's wrong based on CSKG.
-                    # As per instructions, refinement should be conservative.
-                    # Currently, the plausibility check is strict.
+                is_valid, new_pred = self.predicate_val.validate_and_morph(subject, predicate, obj)
+                if not is_valid:
+                    # We mathematically drop this edge if it violates CSKG rules and cannot be morphed
                     tri["reason"] = f"Plausibility check failed using CSKG for ({subject}, {predicate}, {obj})"
                     dropped.append(tri)
                     continue
+                else:
+                    # Securely assign the morphed relation back into the graph
+                    tri["predicate"] = new_pred
             
             # If all checks pass
             refined.append(tri)
