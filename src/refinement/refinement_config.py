@@ -17,9 +17,7 @@ IOU_THRESHOLD = 0.8
 SEMANTIC_SIMILARITY_THRESHOLD = 0.70 # Lowered to catch "man" vs "person" types
 
 # Neo4j Settings
-NEO4J_URI = os.getenv("NEO4J_URI", "bolt://172.17.9.74:7687")
-NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
-NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "departed")
+from src.core.config import NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD  # noqa: E402,F401
 
 # Knowledge Graph Paths (for semantic similarity via embeddings)
 # Assuming embeddings are in the builder's processed data dir

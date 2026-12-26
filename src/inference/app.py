@@ -110,8 +110,6 @@ def main():
     st.title("🌌 Project Astrion: Neuro-Symbolic Agent")
     st.markdown("Upload an image, let the pipeline construct an **enriched semantic scene graph**, and ask questions via **speech**.")
     
-    # Secure API Key from user
-    os.environ["GEMINI_API_KEY"] = "AIzaSyBPpePoBF6teyLDs9fKdp6NP_Wn7HSbWxM"
     
     # Initialization
     if "enriched_sg_path" not in st.session_state:

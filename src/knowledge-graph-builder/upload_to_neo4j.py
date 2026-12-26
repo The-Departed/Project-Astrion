@@ -9,14 +9,14 @@ import math
 # Load environment variables
 load_dotenv()
 
-NEO4J_URL = os.getenv("NEO4J_BASE_URL", "bolt://172.17.9.74:7687")
+NEO4J_URL = os.getenv("NEO4J_URI") or os.getenv("NEO4J_BASE_URL", "bolt://localhost:7687")
 # Note: Bolt uses 7687 usually, HTTP uses 7474. 
 # Driver needs bolt/neo4j scheme.
 if "7474" in NEO4J_URL:
     NEO4J_URL = NEO4J_URL.replace("http://", "bolt://").replace(":7474", ":7687")
 
-USER = os.getenv("NEO4J_USER_NAME", "neo4j")
-PASSWORD = os.getenv("NEO4J_PASSWORD", "departed")
+USER = os.getenv("NEO4J_USER") or os.getenv("NEO4J_USER_NAME", "neo4j")
+PASSWORD = os.getenv("NEO4J_PASSWORD", "")
 
 class Neo4jUploader:
     def __init__(self, uri, user, password):
