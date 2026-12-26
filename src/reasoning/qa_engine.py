@@ -1,13 +1,18 @@
-from .graph_reasoner import GraphReasoner
+from .graph_reasoner import GraphReasoner, ReasoningResult
+
 
 class QAEngine:
-    """
-    Integrates GraphReasoner over an enriched scene graph using LLMs.
-    """
-    def __init__(self, enriched_graph_path: str, neo4j_uri: str, neo4j_user: str, neo4j_password: str, api_key: str):
-        self.reasoner = GraphReasoner(enriched_graph_path, neo4j_uri, neo4j_user, neo4j_password, api_key)
+    """Answers questions about one enriched scene graph. Neo4j and Gemini settings default to .env."""
+
+    def __init__(self, enriched_graph_path: str, *args, **kwargs):
+        self.reasoner = GraphReasoner(enriched_graph_path, *args, **kwargs)
+
+    def explain(self, question: str) -> ReasoningResult:
+        """The answer together with the query, records and facts behind it."""
+        return self.reasoner.reason(question)
 
     def answer(self, question: str) -> str:
-        """Process user question and return natural language answer."""
-        answer = self.reasoner.reason(question)
-        return answer
+        return self.explain(question).answer
+
+    def close(self) -> None:
+        self.reasoner.close()

@@ -1,123 +1,71 @@
 """
-Real-time orchestration pipeline: Speech -> NSG -> Reasoning -> TTS.
+Command-line pipeline: image + spoken or typed question -> scene graph -> reasoning -> speech.
 """
-import os
-import sys
 import argparse
+import sys
 from pathlib import Path
 
-# Add project root to sys path
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-sys.path.append(str(BASE_DIR))
+from PIL import Image
 
-# Import existing modules
-# Scene Graph Construction has a hyphen in the directory name, so we must add its parent to path
-SG_DIR = BASE_DIR / "src" / "scene-graph" / "scene-graph-construction"
-sys.path.append(str(SG_DIR))
-from scene_graph_runner import run_scene_graph
+BASE_DIR = Path(__file__).resolve().parents[2]
+if str(BASE_DIR) not in sys.path:
+    sys.path.append(str(BASE_DIR))
 
-# Import Refinement and Enrichment
-from src.refinement.refinement_loader import RefinementLoader
-from src.refinement.graph_refiner import GraphRefiner
-from src.enrichment.graph_enricher import GraphEnricher
+from src.pipeline import perceive_image  # noqa: E402
+from src.reasoning.qa_engine import QAEngine  # noqa: E402
+from src.speech.stt import SpeechRecognitionError, transcribe  # noqa: E402
+from src.speech.tts import speak  # noqa: E402
 
-# Import Speech
-from src.speech.model import TTSModel
 
-# Import local Reasoning Engine
-from src.reasoning.qa_engine import QAEngine
+def describe(result) -> str:
+    """Printable answer with the evidence behind it."""
+    lines = [f"Answer: {result.answer}", f"Method: {result.method}" + (f" ({result.note})" if result.note else "")]
+    if result.cypher:
+        lines.append(f"Cypher: {result.cypher}")
+    for fact in result.facts:
+        lines.append("  - " + (fact.get("text") or f"{fact['subject']} {fact['predicate']} {fact['object']}"))
+    return "\n".join(lines)
 
-def run_stt(audio_path: str) -> str:
-    """
-    Fallback STT implementation using python's speech_recognition.
-    Since existing TTS logic triggers pyttsx3 fallback or Coqui, 
-    we implement a pure python fallback here for raw STT parsing.
-    """
-    try:
-        import speech_recognition as sr
-        recognizer = sr.Recognizer()
-        with sr.AudioFile(audio_path) as source:
-            audio_data = recognizer.record(source)
-            # using google web STT as an offline fallback/simple API wrapper replacement 
-            text = recognizer.recognize_google(audio_data)
-            return text
-    except ImportError:
-        print("SpeechRecognition library not installed. Falling back to default transcribed text.")
-        return "What is the cat sitting on?"
-    except Exception as e:
-        print(f"STT Error: {e}. Falling back to default transcribed text.")
-        return "What is the cat sitting on?"
 
-def main():
-    parser = argparse.ArgumentParser("Realtime Neuro-Symbolic Pipeline")
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, help="Path to input image")
-    parser.add_argument("--audio", required=True, help="Path to input audio question")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--audio", help="Path to a recorded question")
+    source.add_argument("--question", help="A typed question")
     parser.add_argument("--outdir", default=".", help="Output directory for generated speech")
+    parser.add_argument("--no-speech", action="store_true", help="Print the answer without synthesising it")
     args = parser.parse_args()
 
-    print("\n" + "="*60)
-    print(" PROJECT ASTRION: NEURO-SYMBOLIC REASONING (PHASE 2)")
-    print("="*60 + "\n")
+    scene = perceive_image(Image.open(args.image))
+    for warning in scene["warnings"]:
+        print(f"Warning: {warning}")
+    print(f"Scene graph: {scene['enriched_sg_path']} ({len(scene['raw_triplets'])} raw, "
+          f"{len(scene['refined_triplets'])} refined, {len(scene['enriched_triplets'])} enriched triplets)")
 
-    # 1. Image -> Neural Scene Graph Construction
-    print("[1] Constructing Neural Scene Graph...")
-    sg_results_dir = BASE_DIR / "src" / "scene-graph" / "results"
-    sg_results_dir.mkdir(parents=True, exist_ok=True)
-    raw_sg_path = sg_results_dir / "raw_scene_graph.json"
-    
-    run_scene_graph(
-        inputs=[Path(args.image)], 
-        output_path=raw_sg_path,
-        score_threshold=0.2
-    )
-    print(f"    ✓ Raw Scene Graph saved to {raw_sg_path}")
-
-    # 2. Scene Graph Refinement
-    print("\n[2] Modulating Scene Graph Refinement...")
-    refined_sg_path = sg_results_dir / "refined_scene_graph.json"
-    loader = RefinementLoader(raw_sg_path)
-    triplets = loader.load_triplets()
-    
-    refiner = GraphRefiner()
-    refined_triplets, _ = refiner.refine(triplets)
-    loader.save_refined_graph(refined_triplets, refined_sg_path)
-    print(f"    ✓ Refined Scene Graph saved to {refined_sg_path}")
-
-    # 3. Scene Graph Enrichment
-    print("\n[3] Triggering CSKG Graph Enrichment...")
-    enriched_sg_path = sg_results_dir / "enriched_scene_graph.json"
-    enricher = GraphEnricher()
-    enriched_triplets = enricher.enrich(refined_triplets)
-    
-    import json
-    with open(enriched_sg_path, 'w', encoding='utf-8') as f:
-        json.dump({"triplets": enriched_triplets, "version": "1.0_enriched"}, f, indent=4)
-    print(f"    ✓ Enriched Scene Graph saved to {enriched_sg_path}")
-
-    # 4. Speech to Text (STT)
-    print("\n[4] Listening / Processing Speech-to-Text (STT)...")
-    question = run_stt(args.audio)
-    print(f"    ✓ Transcribed Question: '{question}'")
-
-    # 5. Graph Reasoning
-    print("\n[5] Reasoning over Enriched Knowledge Graph...")
-    qa_engine = QAEngine(str(enriched_sg_path))
-    answer = qa_engine.answer(question)
-    print(f"    ✓ Reasoning Engine Answer: '{answer}'")
-
-    # 6. Text to Speech (TTS)
-    print("\n[6] Synthesizing Answer to Speech (TTS)...")
     try:
-        tts = TTSModel()
-        output_audio = Path(args.outdir) / "response.wav"
-        tts.synthesize(answer, str(output_audio))
-        print(f"    ✓ Answer synthesized and saved to {output_audio}")
-    except Exception as e:
-        print(f"    ✗ TTS Generation Failed: {e}")
+        question = args.question or transcribe(args.audio)
+    except SpeechRecognitionError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    print(f"Question: {question}")
 
-    print("\n" + "="*60)
-    print(" PIPELINE COMPLETE ")
-    print("="*60 + "\n")
+    engine = QAEngine(scene["enriched_sg_path"])
+    try:
+        result = engine.explain(question)
+    finally:
+        engine.close()
+    print(describe(result))
+
+    if not args.no_speech:
+        output = Path(args.outdir) / "response.wav"
+        try:
+            speak(result.answer, str(output))
+            print(f"Speech: {output}")
+        except Exception as error:
+            print(f"Speech synthesis failed: {error}", file=sys.stderr)
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

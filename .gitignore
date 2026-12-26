@@ -37,3 +37,8 @@ outputs/**/metrics/
 # OS
 .DS_Store
 Thumbs.db
+
+# Runtime output of the app
+src/scene-graph/results/scenes/
+src/scene-graph/results/audio/
+/yolo26n.pt

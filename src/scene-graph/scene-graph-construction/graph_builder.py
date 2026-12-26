@@ -37,7 +37,7 @@ def build_triplets(
     relations: List[Tuple[int, int, str, float]],
 ) -> List[Triplet]:
     """Combines detections and neural relations into Triplets.
-    
+
     relations is a list of (sub_idx, obj_idx, predicate, predicate_score).
     confidence is computed as min(det_sub.score, det_obj.score) * predicate_score.
     """
@@ -64,6 +64,11 @@ def build_triplets(
     return triplets
 
 
+def isolated_triplets(detections: List[Detection]) -> List[Triplet]:
+    """Keeps objects that take part in no relation visible in the graph."""
+    return [Triplet(d.label, "exists_in", "scene", d.bbox, [0.0, 0.0, 0.0, 0.0], d.score) for d in detections]
+
+
 def save_triplets(triplets: List[Triplet], output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     data = [t.to_dict() for t in triplets]
@@ -71,4 +76,4 @@ def save_triplets(triplets: List[Triplet], output_path: Path) -> None:
         json.dump(data, f, indent=2)
 
 
-__all__ = ["Triplet", "build_triplets", "save_triplets"]
+__all__ = ["Triplet", "build_triplets", "isolated_triplets", "save_triplets"]

@@ -31,6 +31,7 @@ pycocotools>=2.0.6
 
 # Databases
 neo4j>=5.0.0
+faiss-cpu>=1.7.4
 
 # Utilities
 pyyaml>=6.0
@@ -38,8 +39,18 @@ python-dotenv>=1.0.0
 
 # Web App
 flask>=3.0.0
+flask-cors>=4.0.0
 pyttsx3>=2.90
-ultralytics>=8.0.0
+ultralytics>=8.4.0
+opencv-python>=4.8.0
+pillow>=10.0.0
 SpeechRecognition>=3.10.0
+imageio-ffmpeg>=0.4.9
 streamlit>=1.40.0
 tf-keras>=2.15.0
+
+# LLM reasoning
+google-genai>=1.0.0
+
+# Tests
+pytest>=8.0.0
