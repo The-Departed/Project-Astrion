@@ -491,7 +491,7 @@ export default function Home() {
 
               <div style={{ textAlign: 'center', maxWidth: '600px', marginBottom: '1rem' }}>
                 <Sparkles size={32} color="var(--accent-purple)" style={{ marginBottom: '1rem' }} />
-                <h2 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>Ask Astion</h2>
+                <h2 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>Ask Astrion</h2>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '1.1rem' }}>
                   Tap the center circle to speak, or type your question. The neural agent will interpret your voice logically over the Enriched Scene Graph.
                 </p>

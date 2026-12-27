@@ -39,9 +39,10 @@ LABEL_INDEX = {label: i for i, label in enumerate(LABEL_VOCAB)}
 DEFAULT_CHECKPOINT = Path(__file__).resolve().parents[1] / "relation_model" / "relation_model.ckpt"
 MAX_OBJECTS = 20  # pairs grow with the square of this
 
-# Directions are exact from the boxes, so geometry answers those; the network adds what
-# boxes alone cannot tell (actions and depth).
-NEURAL_ONLY = ACTION_PREDICATES | {"behind", "in_front_of"}
+# Directions are exact from the boxes, so geometry answers those; the network adds what boxes
+# alone cannot tell. in_front_of and looking_at are left out: on the VRD test set their
+# predictions were too often wrong, or too rare to check.
+NEURAL_ONLY = (ACTION_PREDICATES - {"looking_at"}) | {"behind"}
 
 
 def label_ids(labels: Sequence[str]) -> torch.Tensor:
