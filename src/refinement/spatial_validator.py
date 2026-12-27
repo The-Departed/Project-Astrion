@@ -1,64 +1,58 @@
 """
-Spatial validation for scene graph triplets.
+Spatial validation: does a predicate agree with the bounding boxes?
 """
 
-from typing import List, Optional
+from typing import Callable, Dict, List
+
+from src.core.geometry import are_close, box_gap, center, containment, intersection, iou
 from .refinement_config import IOU_THRESHOLD
 
+
+def _touching(a, b) -> bool:
+    """Boxes overlap, or are separated by no more than 10% of the smaller object's size."""
+    size = min(max(a[2] - a[0], a[3] - a[1]), max(b[2] - b[0], b[3] - b[1]))
+    return box_gap(a, b) <= 0.1 * size
+
+
+def _higher(a, b) -> bool:
+    return center(a)[1] < center(b)[1]
+
+
+# Predicates missing here (behind, looking_at, ...) cannot be judged from 2-D boxes.
+_CHECKS: Dict[str, Callable] = {
+    "left_of": lambda a, b: center(a)[0] < center(b)[0],
+    "right_of": lambda a, b: center(a)[0] > center(b)[0],
+    "above": _higher,
+    "under": lambda a, b: _higher(b, a) or _touching(a, b),
+    "on": lambda a, b: _touching(a, b) and (_higher(a, b) or containment(a, b) >= 0.5),
+    "inside": lambda a, b: containment(a, b) >= 0.5,
+    "contains": lambda a, b: containment(b, a) >= 0.5,
+    "overlapping": lambda a, b: intersection(a, b) > 0,
+    "near": are_close,
+    "holding": are_close,  # within reach of an arm
+    "wearing": _touching,
+    "using": are_close,
+    "riding": lambda a, b: _touching(a, b) and a[1] < b[3],
+    "sitting_on": lambda a, b: _touching(a, b) and a[1] < b[3],
+    "standing_on": lambda a, b: _touching(a, b) and a[1] < b[3],
+}
+
+
 class SpatialValidator:
-    """
-    Validates spatial relationships between bounding boxes.
-    """
+    """Validates spatial relationships between bounding boxes."""
 
     @staticmethod
     def calculate_iou(bbox1: List[float], bbox2: List[float]) -> float:
-        """
-        Computes Intersection Over Union (IoU) for two bounding boxes.
-        Bbox format: [x1, y1, x2, y2]
-        """
-        # Intersection
-        xi1 = max(bbox1[0], bbox2[0])
-        yi1 = max(bbox1[1], bbox2[1])
-        xi2 = min(bbox1[2], bbox2[2])
-        yi2 = min(bbox1[3], bbox2[3])
-        
-        inter_width = max(0, xi2 - xi1)
-        inter_height = max(0, yi2 - yi1)
-        inter_area = inter_width * inter_height
-        
-        # Areas
-        area1 = (bbox1[2] - bbox1[0]) * (bbox1[3] - bbox1[1])
-        area2 = (bbox2[2] - bbox2[0]) * (bbox2[3] - bbox2[1])
-        
-        # Avoid division by zero
-        union_area = area1 + area2 - inter_area
-        if union_area == 0:
-            return 0.0
-            
-        return inter_area / union_area
+        return iou(bbox1, bbox2)
 
     def is_redundant(self, bbox_subject: List[float], bbox_object: List[float]) -> bool:
-        """
-        Checks if the subject and object are essentially the same entity 
-        based on extreme spatial overlap.
-        """
-        iou = self.calculate_iou(bbox_subject, bbox_object)
-        return iou > IOU_THRESHOLD
+        """Nearly identical boxes usually mean one object was detected twice."""
+        return iou(bbox_subject, bbox_object) > IOU_THRESHOLD
 
-    def validate_spatial_relation(self, 
-                                 predicate: str, 
-                                 bbox_subject: List[float], 
-                                 bbox_object: List[float]) -> bool:
-        """
-        Validates if the predicate is spatially plausible given the bboxes.
-        Example: 'inside' should have high intersection area relative to subject.
-        """
-        # Placeholder for more complex rules
-        # For now, we assume if they exist and are not perfectly identical for a 
-        # non-identity relation, they might be valid.
-        
-        iou = self.calculate_iou(bbox_subject, bbox_object)
-        
-        # If IoU is very low and predicate is 'in', 'on', or 'at', it might be suspicious
-        # but let's be conservative as per instructions.
-        return True
+    def validate_spatial_relation(self, predicate: str, bbox_subject: List[float],
+                                  bbox_object: List[float]) -> bool:
+        """False only when the boxes contradict the predicate."""
+        check = _CHECKS.get(predicate)
+        if check is None or not bbox_subject or not bbox_object:
+            return True
+        return bool(check(bbox_subject, bbox_object))

@@ -14,42 +14,35 @@ Before the system can reason, it must possess structural human knowledge.
 - **Data Ingestion & Canonicalization:** We integrated varied ontology datasets:
   - **WordNet**: Provides the baseline taxonomic hierarchy (e.g., `Dog` -> `IsA` -> `Animal`).
   - **ConceptNet**: Injects massive general knowledge relations (e.g., `Keyboard` -> `UsedFor` -> `Typing`).
+  - **FrameNet**: Provides semantic frames and their roles.
   - **ATOMIC**: Provides inferential commonsense connecting intent and causal events.
-- **Node Embeddings**: Entities are converted into 768-dimensional vectorized embeddings using `Sentence-Transformers (SBERT)` and indexed via `FAISS`. This allows the pipeline to query "similar" concepts if an exact match isn't found during relation derivation.
+- **Node Embeddings**: Entities are converted into 768-dimensional embeddings using `Sentence-Transformers (SBERT)` and indexed via `FAISS`.
+- **Entity Merging**: Nodes with a similarity of at least 0.88 and a shared neighbour are merged. Pairs from 0.70 upwards are linked by a `SameAs` candidate edge.
 
 ### Phase II: The Scene Perception Pipeline (The "Eyes")
-Located entirely within the `src/scene-graph` module, this phase processes raw pixel data into symbolic graphs.
+`src/pipeline.py` runs the whole phase for the API, the Streamlit app and the command-line tools.
 
-1. **Object Detection (YOLOv8)**: 
-   - We utilize highly optimized Ultralytics `YOLO26n` models to map physical visual subjects.
-   - The UI natively supports dynamically swapping between **"Before Augmentation"** (Base weights) and **"After Augmentation"** (Custom fine-tuned weights) to analyze model efficacy.
-2. **Contextual Feature Extraction (Vision Transformer - ViT)**: 
-   - A secondary Vision Transformer extracts localized regions-of-interest (ROIs) from the bounding boxes.
-   - A contextual Transformer translates these bounding arrays to predict structural predicate bounds (inferring spatial relationships like `OVERLAPPING`, `NEXT_TO`, `INSIDE`).
-   - *Output:* A Raw Scene Graph `(Subject, Predicate, Object)` mapped dynamically.
-3. **Symbolic Refinement by Neo4j**: 
-   - Deep neural nets often hallucinate. The Raw Triplets are verified against the Neo4j CSKG.
-   - The **Predicate Validator** queries Cypher paths. If ViT predicts `(Cat)->[DRIVING]->(Car)`, the Neo4j ontology structurally invalidates it, eliminating downstream neural hallucinations.
-4. **Graph Enrichment**: 
-   - Sane triplets are cross-referenced with Neo4j affordances, generating implicit knowledge. For example, detecting `[Person, HOLDING, Umbrella]` logically expands to append `[Umbrella, UsedFor, Block Rain]`.
+1. **Object Detection (YOLO26n)**: The UI can switch between the weights trained **before** and **after** augmentation. If they are not on the machine, the official COCO `yolo26n.pt` is used.
+2. **Relation Prediction**: Every pair of objects gets relations from two sources:
+   - **Geometry rules** (`geometry_relations.py`) for directions, support, containment, nearness and simple actions, computed from the boxes.
+   - A **relation model** (`relation_infer.py`): label, box and optional ViT-B/16 features, a context Transformer over objects, a second one over object pairs, then an MLP and softmax. It adds actions and depth (`riding`, `wearing`, `behind`, ...), and is only used when a trained checkpoint exists.
+3. **Symbolic Refinement**: Drops duplicate detections, relations that the boxes contradict, and actions the subject cannot perform (a `cat` cannot be `riding`). An action with no support in the CSKG keeps its place with a lower confidence, because a commonsense graph is never complete.
+4. **Graph Enrichment**: Adds `UsedFor`, `CapableOf`, `IsA`, `HasProperty`, `MadeOf` and causal facts from the CSKG. Concepts are looked up by exact name, and the best three facts per relation are kept.
 
 ### Phase III: Interrogation & Speech Engine (The "Voice")
-When the user wants to understand the image dynamically, they utilize the Next.js audio portal.
 
-1. **Speech-to-Text (STT)**: 
-   - The frontend's React Native MediaRecorder streams WebM/WAV payloads directly into Python. `Google SpeechRecognition` translates the acoustic waveforms into raw text questions.
-2. **Gemini 2.5 Relational Reasoning**:
-   - The system utilizes the `GraphReasoner` object. The active Neo4j schema bounds, current temporal graph states, and the STT transcription are forwarded as an extensive prompt payload.
-   - **Google Gemini 2.5 Flash** operates as a Cypher translating layer: It synthesizes a deterministic Cypher query, runs it instantly against the active database session, extracts Neo4j metric results, and shapes a natural language sentence (e.g., "The cat is currently sitting on the red chair.").
-3. **Synthetic Generative Audio (TTS)**:
-   - Synthesizes complex phonemic IPAs directly to 22.05kHz `.wav` buffers in faster-than-real-time rendering.
+1. **Speech-to-Text (STT)**: The browser's recording is converted with ffmpeg and transcribed by Google Speech Recognition. If that fails you get an error message; you can also type the question.
+2. **Reasoning**:
+   - With a Gemini key and Neo4j, **Gemini 2.5 Flash** writes a Cypher query. It is checked to be read-only, executed in a read transaction, and its result is phrased as a sentence.
+   - Otherwise, or if that fails, a deterministic **symbolic reasoner** answers from the scene graph.
+   - Every answer comes with its evidence: the query, its records and the supporting facts.
+3. **Text-to-Speech (TTS)**: Coqui FastPitch, with pyttsx3 as fallback.
 
 ### Phase IV: Spatio-Temporal Video Processing
-To upgrade from static frames to dynamic temporal understanding, the system orchestrates a rolling graph memory.
-1. **Dynamic Frame Sampler**: Bypasses total CPU exhaustion by stepping through video data selectively (e.g. 5fps intervals).
-2. **ByteTrack IoU Identification**: Preserves physical bounding box IDs (e.g., `person_17`, `dog_3`) linearly across hundreds of neural extraction frames.
-3. **Temporal Graph Builder**: Mathematically extracts relational action deltas (`[Appearance]`, `[Disappearance]`, `[Movement]`, `[Action Transitions]`) by comparing `Graph_t` to `Graph_t-1`. 
-4. **Graph Memory Cache**: Pushes active Neo4j-verified JSON graphs into a temporal sliding window, feeding Gemini 2.5 Flash an aggregated "History of Action" allowing questions like *"Did the dog sit down?"* to be contextually answered despite the dog currently standing.
+1. **Frame Sampler**: Up to 16 frames, spread evenly over the whole clip.
+2. **Object Tracker**: Keeps names such as `dog_1` stable by matching boxes on overlap (IoU) and centre distance.
+3. **Temporal Graph Builder**: Records with timestamps when objects appear, disappear or move, and when a relation changes.
+4. **Graph Memory**: Merges all frames into one graph. Each relation stores when it was first and last seen.
 
 ### Application Stack Outline
 * **Backend Infrastructure**: `Flask REST API` deployed on `0.0.0.0:5000` executing heavyweight PyTorch computational matrices asynchronously.
@@ -62,8 +55,8 @@ To upgrade from static frames to dynamic temporal understanding, the system orch
 ### Prerequisites
 * Python 3.10+ (Tested extensively on Python 3.13 / Windows)
 * Node.js (v18+)
-* Neo4j Database Instance
-* Gemini API Key
+* Neo4j Database Instance (optional: without it, no commonsense knowledge is added)
+* Gemini API Key (optional: without it, the symbolic reasoner answers)
 
 ### 1. Backend Setup (Flask & AI Models)
 Navigate to the project directory and install the required Python packages:
@@ -75,7 +68,9 @@ cd Project-Astrion
 
 # Install Python ML dependencies
 pip install -r requirements.txt
-pip install flask-cors
+
+# Add your own keys. .env is git-ignored: never commit it.
+cp .env.example .env
 
 # Start the Flask Inference Server
 python src/inference/api.py
@@ -96,6 +91,31 @@ npm run dev
 ```
 *(The frontend dashboard will active launch securely on `http://localhost:3000`)*
 
+### 3. Command Line
+
+```bash
+python src/inference/realtime_pipeline.py --image photo.jpg --question "Where is the cat?" --no-speech
+python src/video/video_pipeline.py --video clip.mp4 --query "Did the dog move?"
+```
+
+### 4. Training the Relation Model
+
+```bash
+cd src/scene-graph/scene-graph-construction
+python train_relations.py --annotations sg_train_annotations.json --test sg_test_annotations.json
+```
+This reads the Stanford VRD scene-graph files or Visual Genome's `relationships.json`. Add `--images DIR` to train with ViT features as well (use a GPU). The checkpoint and `metrics.json` are written to `src/scene-graph/relation_model/`.
+
+The checkpoint in the repository was trained on labels and boxes of the VRD training images. On the 1,000 VRD test images it names the annotated relation correctly for **64.1%** of 16,704 related pairs (always answering "on": 28.1%), and the right one is in its top three for 88.5%. Averaged over predicates the recall is 44.7%, because rare relations are much harder. Details: `src/scene-graph/relation_model/metrics.json`.
+
+### 5. Tests and Evaluation
+
+```bash
+pytest tests                             # offline
+NEO4J_TEST_URI=bolt://localhost:7687 pytest tests   # also runs against a disposable Neo4j
+python src/evaluation/evaluate_qa.py     # question-answering benchmark
+```
+
 ---
 
 ## 🛠️ Usage Workflow
@@ -114,10 +134,10 @@ Open `http://localhost:3000` in a web browser. You will observe two primary navi
 
 ### Step 3: Speak with the Graph Agent
 1. Navigate to the "Interrogation & Reasoning" tab.
-2. Click the center microphone circle. The ChatGPT-styled gradient loop ring will pulse organically, signifying active media recording.
-3. Verbally ask a semantic query related to the uploaded scene. *(e.g., "What specific objects are directly overlapping with the dining table?")*.
+2. Click the center microphone circle and speak, or type your question.
+3. Ask a semantic query related to the uploaded scene. *(e.g., "What specific objects are directly overlapping with the dining table?")*.
 4. Wait for Neural Compilation (Represented by a spinning pulse track). 
-5. A dynamic Generative Audible response block will deploy, playing the synthesized voice answers alongside visual script tracking.
+5. Play the spoken answer, and open **How was this answered?** to see the query and the facts behind it.
 
 ---
 ## 📦 Directory Structure
@@ -127,6 +147,9 @@ Open `http://localhost:3000` in a web browser. You will observe two primary navi
 │   ├───frontend/                # Next.js 16 Web Application Source Code
 │   │   ├───public/              # Application Logos and Local Static Files
 │   │   └───src/app/             # React Architecture (page.tsx, globals.css)
+│   ├───pipeline.py              # Perception pipeline shared by every entry point
+│   ├───core/                    # Settings, vocabulary, geometry, CSKG client
+│   ├───evaluation/              # Question-answering benchmark
 │   ├───inference/               
 │   │   └───api.py               # Flask RESTful Bridge (Model entrypoint)
 │   ├───reasoning/               # Cypher Generation / Gemini Pipeline

@@ -10,6 +10,10 @@ import {
 // Force Graph requires no SSR
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), { ssr: false });
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
+const factText = (f: any) => f.text ? `${f.time_s}s: ${f.text}` : `${f.subject} → ${f.predicate} → ${f.object}`;
+
 export default function Home() {
   const [activeTab, setActiveTab] = useState<"perception" | "reasoning">("perception");
 
@@ -35,6 +39,8 @@ export default function Home() {
   const [isRecording, setIsRecording] = useState(false);
   const [isReasoning, setIsReasoning] = useState(false);
   const [reasoningResult, setReasoningResult] = useState<any>(null);
+  const [reasoningError, setReasoningError] = useState<string | null>(null);
+  const [typedQuestion, setTypedQuestion] = useState("");
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
 
@@ -44,13 +50,12 @@ export default function Home() {
 
   // Sync Audio Object
   useEffect(() => {
-    if (reasoningResult) {
+    if (reasoningResult?.audio_url) {
       if (!audioRef.current) {
-        audioRef.current = new Audio(`http://localhost:5000${reasoningResult.audio_url}?t=${reasoningResult.tstamp}`);
+        audioRef.current = new Audio();
         audioRef.current.onended = () => setIsPlaying(false);
-      } else {
-        audioRef.current.src = `http://localhost:5000${reasoningResult.audio_url}?t=${reasoningResult.tstamp}`;
       }
+      audioRef.current.src = `${API_URL}${reasoningResult.audio_url}`;
     }
   }, [reasoningResult]);
 
@@ -98,7 +103,7 @@ export default function Home() {
       formData.append(isVideo ? "video" : "image", imageFile);
       formData.append("model_choice", modelChoice);
 
-      const endpoint = isVideo ? "http://localhost:5000/api/perceive_video" : "http://localhost:5000/api/perceive";
+      const endpoint = isVideo ? `${API_URL}/api/perceive_video` : `${API_URL}/api/perceive`;
 
       const response = await fetch(endpoint, {
         method: "POST",
@@ -108,6 +113,8 @@ export default function Home() {
       const data = await response.json();
       if (response.ok) {
         setPerceptionData(data);
+        setReasoningResult(null);
+        setReasoningError(null);
         if (data.temporal_context) setTemporalContext(data.temporal_context);
         setShowDetections(!isVideo); // Draw boxes mainly for static images
       } else {
@@ -173,7 +180,7 @@ export default function Home() {
         };
 
         drawBox(t.bbox_subject, t.subject, '#ef4444'); // Red for subject
-        drawBox(t.bbox_object, t.object, '#3b82f6'); // Blue for object
+        if (t.object !== "scene") drawBox(t.bbox_object, t.object, '#3b82f6'); // Blue for object
       });
     };
 
@@ -195,10 +202,7 @@ export default function Home() {
     const nodesMap = new Map();
     const links: any[] = [];
 
-    // Combine raw and enriched strictly for visual completeness
-    const allTriplats = perceptionData.enriched_triplets;
-
-    allTriplats.forEach((t: any) => {
+    perceptionData.enriched_triplets.forEach((t: any) => {
       if (!nodesMap.has(t.subject)) {
         nodesMap.set(t.subject, { id: t.subject, group: 1 });
       }
@@ -231,7 +235,7 @@ export default function Home() {
       setReasoningResult(null);
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+        const mediaRecorder = new MediaRecorder(stream);
         mediaRecorderRef.current = mediaRecorder;
         audioChunksRef.current = [];
 
@@ -240,9 +244,9 @@ export default function Home() {
         };
 
         mediaRecorder.onstop = async () => {
-          const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+          const audioBlob = new Blob(audioChunksRef.current, { type: mediaRecorder.mimeType });
           stream.getTracks().forEach(track => track.stop());
-          await submitAudioQuestion(audioBlob);
+          await submitQuestion({ audio: audioBlob });
         };
 
         mediaRecorder.start();
@@ -254,33 +258,34 @@ export default function Home() {
     }
   };
 
-  const submitAudioQuestion = async (audioBlob: Blob) => {
-    if (!perceptionData?.enriched_sg_path) return;
+  const submitQuestion = async ({ audio, text }: { audio?: Blob; text?: string }) => {
+    if (!perceptionData?.scene_id) return;
+    if (audioRef.current) audioRef.current.pause();
+    setIsPlaying(false);
+    setReasoningResult(null);
+    setReasoningError(null);
     setIsReasoning(true);
 
     try {
       const formData = new FormData();
-      formData.append("audio", new File([audioBlob], "question.wav", { type: "audio/wav" }));
-      formData.append("enriched_sg_path", perceptionData.enriched_sg_path);
-      if (temporalContext) formData.append("temporal_context", temporalContext);
+      if (audio) formData.append("audio", audio, "question");
+      if (text) formData.append("question", text);
+      formData.append("scene_id", perceptionData.scene_id);
 
-      const response = await fetch("http://localhost:5000/api/reason", {
+      const response = await fetch(`${API_URL}/api/reason`, {
         method: "POST",
         body: formData
       });
 
       const data = await response.json();
       if (response.ok) {
-        setReasoningResult({
-          ...data,
-          tstamp: Date.now() // to force un-cached audio fresh load
-        });
+        setReasoningResult(data);
       } else {
-        alert("Reasoning Error: " + data.error);
+        setReasoningError(data.error);
       }
     } catch (err) {
       console.error(err);
-      alert("Failed to connect to Reasoning Engine");
+      setReasoningError("Failed to connect to the reasoning engine.");
     } finally {
       setIsReasoning(false);
     }
@@ -435,6 +440,13 @@ export default function Home() {
               </div>
             ) : (
               <>
+                {perceptionData.warnings?.map((w: string) => <div className="notice" key={w}>{w}</div>)}
+                {temporalContext && (
+                  <details className="evidence">
+                    <summary>Video timeline ({perceptionData.frames_processed} frames analysed)</summary>
+                    <pre>{temporalContext}</pre>
+                  </details>
+                )}
                 <div className="sub-tabs">
                   <button className={`sub-tab ${dataView === 'table_raw' ? 'active' : ''}`} onClick={() => setDataView('table_raw')}>Raw (Detected)</button>
                   <button className={`sub-tab ${dataView === 'table_refined' ? 'active' : ''}`} onClick={() => setDataView('table_refined')}>Refined</button>
@@ -479,9 +491,9 @@ export default function Home() {
 
               <div style={{ textAlign: 'center', maxWidth: '600px', marginBottom: '1rem' }}>
                 <Sparkles size={32} color="var(--accent-purple)" style={{ marginBottom: '1rem' }} />
-                <h2 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>Ask Astion</h2>
+                <h2 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>Ask Astrion</h2>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '1.1rem' }}>
-                  Tap the center circle to begin speaking. The neural agent will interpret your voice logically over the Enriched Scene Graph.
+                  Tap the center circle to speak, or type your question. The neural agent will interpret your voice logically over the Enriched Scene Graph.
                 </p>
               </div>
 
@@ -504,6 +516,24 @@ export default function Home() {
                 {isRecording ? "Listening..." : (isReasoning ? "Reasoning & Compiling Cypher..." : "Tap to Speak")}
               </div>
 
+              <form
+                className="question-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (typedQuestion.trim()) submitQuestion({ text: typedQuestion.trim() });
+                }}
+              >
+                <input
+                  aria-label="Type a question"
+                  placeholder="Where is the person sitting?"
+                  value={typedQuestion}
+                  onChange={(e) => setTypedQuestion(e.target.value)}
+                />
+                <button className="button" type="submit" disabled={isReasoning || isRecording || !typedQuestion.trim()}>Ask</button>
+              </form>
+
+              {reasoningError && <div className="notice" role="alert">{reasoningError}</div>}
+
               {reasoningResult && !isReasoning && (
                 <div className="audio-player-container">
                   {!isPlaying && (
@@ -512,7 +542,7 @@ export default function Home() {
                     </h3>
                   )}
 
-                  <div
+                  {reasoningResult.audio_url && <div
                     className={`chatgpt-play ${isPlaying ? 'audio-sphere' : ''}`}
                     onClick={!isPlaying ? togglePlay : undefined}
                   >
@@ -521,7 +551,7 @@ export default function Home() {
                     ) : (
                       <Sparkles size={48} color="white" />
                     )}
-                  </div>
+                  </div>}
 
                   {isPlaying && (
                     <div className="action-row">
@@ -543,14 +573,29 @@ export default function Home() {
                   {!isPlaying && (
                     <div className="result-container" style={{ marginTop: '2rem' }}>
                       <div className="reasoning-box transcription">
-                        <div className="reasoning-label">Raw Transcription</div>
-                        <div className="reasoning-text">"{reasoningResult.transcription}"</div>
+                        <div className="reasoning-label">Your Question</div>
+                        <div className="reasoning-text">&ldquo;{reasoningResult.transcription}&rdquo;</div>
                       </div>
 
                       <div className="reasoning-box">
                         <div className="reasoning-label">Neural Knowledge Answer</div>
                         <div className="reasoning-text" style={{ fontWeight: 600 }}>{reasoningResult.answer}</div>
                       </div>
+
+                      <details className="reasoning-box evidence" open>
+                        <summary className="reasoning-label">How was this answered?</summary>
+                        <p>
+                          {reasoningResult.method === "llm+cypher"
+                            ? "Gemini wrote a graph query and phrased its result."
+                            : "The built-in symbolic reasoner matched your question to the scene graph."}
+                          {reasoningResult.note && ` (${reasoningResult.note})`}
+                        </p>
+                        {reasoningResult.facts.length > 0 && (
+                          <ul>{reasoningResult.facts.map((f: any, i: number) => <li key={i}>{factText(f)}{f.inferred && " (commonsense)"}</li>)}</ul>
+                        )}
+                        {reasoningResult.cypher && <pre>{reasoningResult.cypher}</pre>}
+                        {reasoningResult.records.length > 0 && <pre>{JSON.stringify(reasoningResult.records, null, 2)}</pre>}
+                      </details>
                     </div>
                   )}
                 </div>

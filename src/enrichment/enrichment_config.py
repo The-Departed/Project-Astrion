@@ -12,9 +12,7 @@ INPUT_SCENE_GRAPH = RESULTS_DIR / "refined_scene_graph.json"
 OUTPUT_SCENE_GRAPH = RESULTS_DIR / "enriched_scene_graph.json"
 
 # Neo4j Settings
-NEO4J_URI = os.getenv("NEO4J_URI", "bolt://172.17.9.74:7687")
-NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
-NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "departed")
+from src.core.config import NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD  # noqa: E402,F401
 
 # Enrichment Controls
 MAX_INFERRED_PER_RELATION = 3 # Limit to avoid graph explosion

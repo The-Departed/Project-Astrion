@@ -3,76 +3,91 @@ Main Graph Refiner module.
 Orchestrates the various refinement validators.
 """
 
-from typing import List, Dict, Any, Tuple
-from .refinement_config import CONFIDENCE_THRESHOLD, Mode
-from .spatial_validator import SpatialValidator
-from .semantic_validator import SemanticValidator
+import logging
+from typing import Any, Dict, List, Optional, Tuple
+
+from src.core.cskg_client import CSKGClient
 from .predicate_validator import PredicateValidator
+from .refinement_config import CONFIDENCE_THRESHOLD, UNSUPPORTED_ACTION_PENALTY, Mode
+from .semantic_validator import SemanticValidator
+from .spatial_validator import SpatialValidator
+
+LOGGER = logging.getLogger(__name__)
+
 
 class GraphRefiner:
-    """
-    Refines a scene graph by filtering out invalid or redundant triplets.
-    """
-    
-    def __init__(self, use_knowledge: bool = True):
+    """Removes duplicate, contradictory and implausible triplets."""
+
+    def __init__(self, use_knowledge: bool = True, client: Optional[CSKGClient] = None):
         self.spatial = SpatialValidator()
         self.semantic = SemanticValidator()
-        self.predicate_val = PredicateValidator() if use_knowledge else None
-        
-    def refine(self, triplets: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-        """
-        Refines a list of triplets.
-        Returns (refined_triplets, dropped_triplets).
-        """
-        refined = []
-        dropped = []
-        
-        print(f"Refining {len(triplets)} triplets...")
-        
-        for tri in triplets:
-            subject = tri.get("subject")
-            predicate = tri.get("predicate")
-            obj = tri.get("object")
-            confidence = tri.get("confidence", 0.0)
-            bbox_s = tri.get("bbox_subject")
-            bbox_o = tri.get("bbox_object")
-            
-            # 1. Confidence Filter
-            if confidence < CONFIDENCE_THRESHOLD:
-                tri["reason"] = f"Low confidence ({confidence:.2f} < {CONFIDENCE_THRESHOLD})"
-                dropped.append(tri)
-                continue
-            
-            # 2. Semantic Redundancy Check
-            if Mode["USE_SEMANTIC"] and self.semantic.is_redundant(subject, obj):
-                # If they are semantically identical (e.g. "man" on "person") 
-                # AND spatially overlapping, it's likely a duplicate detection
-                if self.spatial.is_redundant(bbox_s, bbox_o):
-                    tri["reason"] = f"Semantic and spatial redundancy (Subject: {subject}, Object: {obj})"
-                    dropped.append(tri)
-                    continue
-            
-            # 3. Spatial Validation
-            if Mode["USE_SPATIAL"]:
-                if not self.spatial.validate_spatial_relation(predicate, bbox_s, bbox_o):
-                    tri["reason"] = f"Invalid spatial relation '{predicate}' for given bboxes"
-                    dropped.append(tri)
-                    continue
+        self.predicate_val = PredicateValidator(client) if use_knowledge else None
 
-            # 4. Predicate Plausibility (Knowledge Graph)
-            if Mode["USE_KNOWLEDGE"] and self.predicate_val:
-                if not self.predicate_val.is_plausible(subject, predicate, obj):
-                    # We only drop if we are reasonably sure it's wrong based on CSKG.
-                    # As per instructions, refinement should be conservative.
-                    # Currently, the plausibility check is strict.
-                    tri["reason"] = f"Plausibility check failed using CSKG for ({subject}, {predicate}, {obj})"
-                    dropped.append(tri)
+    def _duplicate_detections(self, triplets: List[Dict[str, Any]]) -> Dict[str, str]:
+        """{name: reason} for objects that are a second detection of another object."""
+        scores: Dict[str, float] = {}
+        for t in triplets:
+            for name in (t["subject"], t["object"]):
+                scores[name] = max(scores.get(name, 0.0), t.get("confidence", 0.0))
+        duplicates: Dict[str, str] = {}
+        for t in triplets:
+            sub, obj = t["subject"], t["object"]
+            if sub in duplicates or obj in duplicates or sub == obj:
+                continue
+            if (self.spatial.is_redundant(t["bbox_subject"], t["bbox_object"])
+                    and self.semantic.is_redundant(sub, obj)):
+                keep, drop = sorted((sub, obj), key=lambda n: (-scores[n], n))
+                duplicates[drop] = f"{drop} is a duplicate detection of {keep}"
+        return duplicates
+
+    def _problem(self, t: Dict[str, Any], duplicates: Dict[str, str]) -> Optional[str]:
+        sub, predicate, obj = t["subject"], t["predicate"], t["object"]
+        if t.get("confidence", 0.0) < CONFIDENCE_THRESHOLD:
+            return f"Low confidence ({t.get('confidence', 0.0):.2f} < {CONFIDENCE_THRESHOLD})"
+        for name in (sub, obj):
+            if name in duplicates:
+                return duplicates[name]
+        if predicate == "exists_in":
+            return None
+        if Mode["USE_SPATIAL"] and not self.spatial.validate_spatial_relation(
+                predicate, t.get("bbox_subject"), t.get("bbox_object")):
+            return f"The boxes contradict '{predicate}'"
+        if Mode["USE_KNOWLEDGE"] and self.predicate_val:
+            verdict = self.predicate_val.check(sub, predicate, obj)
+            if not verdict.plausible:
+                return f"Implausible: {verdict.reason}"
+            if verdict.supported is not None:
+                t["cskg_support"] = verdict.supported
+                if not verdict.supported:
+                    t["confidence"] *= UNSUPPORTED_ACTION_PENALTY
+        return None
+
+    def refine(self, triplets: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        """Returns (kept, dropped). Dropped triplets carry a "reason"."""
+        duplicates = self._duplicate_detections(
+            [t for t in triplets if t["predicate"] != "exists_in"]) if Mode["USE_SEMANTIC"] else {}
+        refined, dropped = [], []
+        for triplet in triplets:
+            triplet = dict(triplet)
+            reason = self._problem(triplet, duplicates)
+            if reason:
+                dropped.append({**triplet, "reason": reason})
+            else:
+                refined.append(triplet)
+
+        # Never lose an object just because all of its relations were dropped.
+        present = {n for t in refined for n in (t["subject"], t["object"])}
+        for t in dropped:
+            for role in ("subject", "object"):
+                name = t[role]
+                if name in present or name in duplicates or name == "scene" \
+                        or t.get("confidence", 0.0) < CONFIDENCE_THRESHOLD:
                     continue
-            
-            # If all checks pass
-            refined.append(tri)
-            
-        print(f"✓ Refinement complete. {len(refined)} kept, {len(dropped)} dropped.")
+                present.add(name)
+                refined.append({"subject": name, "predicate": "exists_in", "object": "scene",
+                                "bbox_subject": t[f"bbox_{role}"], "bbox_object": [0.0] * 4,
+                                "confidence": t["confidence"]})
+        LOGGER.info("Refinement: %d kept, %d dropped", len(refined), len(dropped))
         return refined, dropped
 
     def shutdown(self):

@@ -43,6 +43,7 @@ from src.loaders.atomic_loader import AtomicLoader
 from src.loaders.conceptnet_loader import ConceptNetLoader
 from src.triple_builder import TripleBuilder, FrameNetTripleBuilder, AtomicTripleBuilder, ConceptNetTripleBuilder
 from src.entity_resolution import EntityResolver
+from src.entity_merger import plan_merges, apply_to_nodes, apply_to_triples
 from src.enricher import TripleEnricher, NodeTextGenerator
 from src.embedder import NodeEmbedder
 import torch
@@ -411,6 +412,32 @@ class KGPipeline:
         
         return duration
     
+    def stage_5b_merge_similar_entities(self) -> float:
+        """Stage 5b: Merge near-identical nodes, link less certain ones with SameAs."""
+        def merge():
+            plan = plan_merges(self.nodes_df, self.enriched_df, self.embedder.embeddings)
+            self.nodes_df = apply_to_nodes(self.nodes_df, plan)
+            self.enriched_df = apply_to_triples(self.enriched_df, plan)
+            for node_id in plan.merged_into:
+                self.embedder.embeddings.pop(node_id, None)
+                self.node_texts.pop(node_id, None)
+            self.embedder.node_order = [n for n in self.embedder.node_order if n in self.embedder.embeddings]
+
+            self.nodes_df.to_csv(NODES_CANONICALIZED_FILE, sep='\t', index=False, encoding='utf-8')
+            TripleEnricher(self.entity_resolver).save_enriched_triples(self.enriched_df, TRIPLES_ENRICHED_FILE)
+            self.embedder.save_embeddings(NODE_EMBEDDINGS_FILE, NODE_ID_MAP_FILE)
+            self.log(f"  Merged {len(plan.merged_into)} nodes, added {len(plan.same_as)} SameAs candidates")
+            return plan
+
+        plan, duration = self.run_stage("5b. Merge Similar Entities", merge)
+        self.metrics.record_stage_metrics(
+            "entity_merging",
+            input_count=len(self.nodes_df) + len(plan.merged_into),
+            output_count=len(self.nodes_df),
+            duration_seconds=duration
+        )
+        return duration
+
     def stage_6_build_index(self) -> float:
         """Stage 6: Build FAISS index."""
         def build_idx():
@@ -601,6 +628,7 @@ class KGPipeline:
         # Note: Stage 4 will reload triples_df
         self.stage_4_enrich_triples()
         self.stage_5_generate_embeddings()
+        self.stage_5b_merge_similar_entities()
         self.stage_6_build_index()
         self.stage_7_export_data()
         self.stage_8_visualize()
@@ -631,7 +659,7 @@ def main():
         '--source',
         type=str,
         default='wordnet',
-        choices=['wordnet', 'framenet', 'atomic', 'conceptnet', 'roget', 'visual_genome', 'wikidata', 'all'],
+        choices=['wordnet', 'framenet', 'atomic', 'conceptnet', 'all'],
         help='Source to process'
     )
     parser.add_argument(

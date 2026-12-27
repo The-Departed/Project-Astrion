@@ -24,20 +24,27 @@ class Detection:
     score: float
 
 
-def _find_yolo_weights() -> Path:
-    """Dynamically find the first YOLO .pt or .onnx model in the yolo/yolo26n_before_augmentation/weights directory."""
-    yolo_models_dir = Path(__file__).resolve().parent.parent / "yolo" / "yolo26n_before_augmentation" / "weights"
-    
-    if not yolo_models_dir.exists():
-        yolo_models_dir.mkdir(parents=True, exist_ok=True)
-        # We will assume a file will be placed here or downloaded if missing in real env
-        # but the prompt restricts downloading. We must assume a file exists or will exist.
-    
-    candidates = list(yolo_models_dir.glob("best.pt")) + list(yolo_models_dir.glob("*.pt")) + list(yolo_models_dir.glob("*.onnx"))
-    if candidates:
-        return candidates[0]
-    
-    raise FileNotFoundError(f"No YOLO weights found in {yolo_models_dir}")
+WEIGHTS_ROOT = Path(__file__).resolve().parent.parent / "yolo" / "yolo_results"
+FALLBACK_WEIGHTS = "yolo26n.pt"  # official COCO weights; ultralytics downloads them on first use
+
+
+def trained_weights(variant: str = "after") -> Path:
+    """Path of the project's own weights: ``after`` or ``before`` augmentation."""
+    return WEIGHTS_ROOT / f"yolo26n_{variant}_augmentation" / "weights" / "best.pt"
+
+
+def resolve_weights(weights_path: Optional[str] = None) -> str:
+    """The requested weights, else the project's best weights, else the official ones."""
+    if weights_path:
+        if not Path(weights_path).exists():
+            raise FileNotFoundError(f"YOLO weights not found at {weights_path}")
+        return str(weights_path)
+    for variant in ("after", "before"):
+        if trained_weights(variant).exists():
+            return str(trained_weights(variant))
+    LOGGER.warning("No trained YOLO weights under %s; using the official %s instead.",
+                   WEIGHTS_ROOT, FALLBACK_WEIGHTS)
+    return FALLBACK_WEIGHTS
 
 
 class YoloDetector:
@@ -52,14 +59,11 @@ class YoloDetector:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.score_threshold = score_threshold
         
-        resolved_weights = Path(weights_path) if weights_path else _find_yolo_weights()
-        if not resolved_weights.exists():
-            raise FileNotFoundError(f"YOLO weights not found at {resolved_weights}")
-            
-        LOGGER.info(f"Loading YOLO model from {resolved_weights} on {self.device}")
-        self.model = YOLO(str(resolved_weights))
+        self.weights = resolve_weights(weights_path)
+        LOGGER.info(f"Loading YOLO model from {self.weights} on {self.device}")
+        self.model = YOLO(self.weights)
 
-    def predict(self, image_path: str, score_threshold: Optional[float] = None) -> List[Detection]:
+    def predict(self, image_path, score_threshold: Optional[float] = None) -> List[Detection]:
         threshold = score_threshold if score_threshold is not None else self.score_threshold
         
         results = self.model.predict(
@@ -100,4 +104,4 @@ class YoloDetector:
         return detections
 
 
-__all__ = ["YoloDetector", "Detection"]
+__all__ = ["YoloDetector", "Detection", "trained_weights", "resolve_weights"]

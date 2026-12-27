@@ -709,6 +709,54 @@ audio::-webkit-media-controls-panel {
   color: white;
 }
 
+/* Typed questions, notices and answer evidence */
+.question-form {
+  display: flex;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 600px;
+}
+
+.question-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  border: 1px solid #ef4444;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.evidence summary {
+  cursor: pointer;
+}
+
+.evidence p,
+.evidence ul,
+.evidence pre {
+  margin-top: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.evidence ul {
+  padding-left: 1.25rem;
+}
+
+.evidence pre {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 8px;

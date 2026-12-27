@@ -1,0 +1,67 @@
+{
+  "description": "Hand-written questions over hand-written scenes. 'expect' lists word groups: the answer must contain one alternative (separated by |) from every group. 'reject' lists words it must not contain.",
+  "scenes": [
+    {
+      "name": "living room",
+      "objects": {"person": [100, 50, 300, 500], "chair": [90, 250, 320, 520], "cat": [500, 300, 640, 420],
+                  "couch": [400, 350, 900, 600], "dog": [650, 310, 800, 430], "book": [280, 220, 320, 260]},
+      "knowledge": [["chair", "UsedFor", "sitting"], ["couch", "UsedFor", "relaxing"], ["couch", "IsA", "furniture"],
+                    ["sitting_on", "Causes", "comfort"], ["book", "UsedFor", "reading"], ["dog", "CapableOf", "bark"]],
+      "questions": [
+        {"q": "Where is the person sitting?", "type": "spatial", "expect": ["chair"]},
+        {"q": "Is the cat present next to dog ?", "type": "spatial", "expect": ["yes"]},
+        {"q": "What is the cat sitting on?", "type": "spatial", "expect": ["couch|sofa"]},
+        {"q": "Who is on the chair?", "type": "spatial", "expect": ["person"]},
+        {"q": "Is the person to the left of the dog?", "type": "spatial", "expect": ["yes"]},
+        {"q": "Is the dog to the left of the cat?", "type": "spatial", "expect": ["right"], "reject": ["yes"]},
+        {"q": "What is the person holding?", "type": "action", "expect": ["book"]},
+        {"q": "What is the man doing?", "type": "action", "expect": ["sitting", "chair"]},
+        {"q": "Is the cat holding a book?", "type": "action", "expect": ["don't|no"], "reject": ["yes"]},
+        {"q": "How many animals are there?", "type": "count", "expect": ["2|two"]},
+        {"q": "How many animals are on the sofa?", "type": "count", "expect": ["2|two"]},
+        {"q": "Is there an elephant?", "type": "existence", "expect": ["no|can't"], "reject": ["yes"]},
+        {"q": "Do you see a sofa?", "type": "existence", "expect": ["yes"]},
+        {"q": "What is a couch used for?", "type": "commonsense", "expect": ["relax"]},
+        {"q": "Why is the person sitting?", "type": "commonsense", "expect": ["comfort|sitting"]},
+        {"q": "What can the dog do?", "type": "commonsense", "expect": ["bark"]}
+      ]
+    },
+    {
+      "name": "street",
+      "objects": {"person_1": [100, 100, 180, 400], "person_2": [420, 80, 520, 330], "bicycle": [390, 230, 560, 400],
+                  "car": [700, 200, 1100, 420], "umbrella": [60, 40, 230, 120], "dog": [220, 330, 300, 410]},
+      "knowledge": [["umbrella", "UsedFor", "keeping dry"], ["riding", "Causes", "exercise"], ["car", "IsA", "vehicle"],
+                    ["bicycle", "IsA", "vehicle"]],
+      "questions": [
+        {"q": "How many people are there?", "type": "count", "expect": ["2|two"]},
+        {"q": "Who is riding the bike?", "type": "action", "expect": ["person 2"]},
+        {"q": "What is person 1 holding?", "type": "action", "expect": ["umbrella"]},
+        {"q": "Is person 1 riding a bicycle?", "type": "action", "expect": ["don't|no"], "reject": ["yes"]},
+        {"q": "What is an umbrella used for?", "type": "commonsense", "expect": ["dry"]},
+        {"q": "Why is person 2 riding the bicycle?", "type": "commonsense", "expect": ["exercise"]},
+        {"q": "What vehicles can you see?", "type": "existence", "expect": ["car", "bicycle"]},
+        {"q": "Where is the dog?", "type": "spatial", "expect": ["person"]},
+        {"q": "Is the car to the right of the dog?", "type": "spatial", "expect": ["yes"]},
+        {"q": "Where is the horse?", "type": "existence", "expect": ["can't|no"]}
+      ]
+    },
+    {
+      "name": "dog video",
+      "objects": {"dog_1": [10, 100, 200, 300], "sports ball_1": [260, 240, 300, 280], "person_1": [600, 50, 700, 300]},
+      "events": [
+        {"time_s": 0.0, "type": "visible", "entities": ["dog_1"], "text": "dog_1 is visible at the start"},
+        {"time_s": 0.0, "type": "visible", "entities": ["sports ball_1"], "text": "sports ball_1 is visible at the start"},
+        {"time_s": 1.5, "type": "moved", "entities": ["dog_1"], "text": "dog_1 moved right"},
+        {"time_s": 2.0, "type": "appeared", "entities": ["person_1"], "text": "person_1 appeared"},
+        {"time_s": 4.0, "type": "disappeared", "entities": ["person_1"], "text": "person_1 disappeared"}
+      ],
+      "questions": [
+        {"q": "Did the dog move?", "type": "temporal", "expect": ["1.5", "right"]},
+        {"q": "What happened in the video?", "type": "temporal", "expect": ["appeared", "disappeared"]},
+        {"q": "When did the ball appear?", "type": "temporal", "expect": ["0.0|start"]},
+        {"q": "Did the person leave?", "type": "temporal", "expect": ["4.0|disappeared"]},
+        {"q": "Is the ball near the dog?", "type": "spatial", "expect": ["yes"]}
+      ]
+    }
+  ]
+}

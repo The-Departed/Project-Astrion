@@ -16,17 +16,11 @@ CONFIDENCE_THRESHOLD = 0.05
 IOU_THRESHOLD = 0.8  
 SEMANTIC_SIMILARITY_THRESHOLD = 0.70 # Lowered to catch "man" vs "person" types
 
-# Neo4j Settings
-NEO4J_URI = os.getenv("NEO4J_URI", "bolt://172.17.9.74:7687")
-NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
-NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "departed")
+# Confidence factor for an action (e.g. riding) that the CSKG has no evidence for
+UNSUPPORTED_ACTION_PENALTY = 0.7
 
-# Knowledge Graph Paths (for semantic similarity via embeddings)
-# Assuming embeddings are in the builder's processed data dir
-KG_BUILDER_DATA = BASE_DIR / "knowledge-graph-builder" / "data" / "processed"
-NODE_EMBEDDINGS_PATH = KG_BUILDER_DATA / "embeddings" / "node_embeddings.npy"
-FAISS_INDEX_PATH = KG_BUILDER_DATA / "embeddings" / "faiss_index.bin"
-NODE_METADATA_PATH = KG_BUILDER_DATA / "nodes_canonicalized.tsv"
+# Neo4j Settings
+from src.core.config import NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD  # noqa: E402,F401
 
 # Refinement Mode
 Mode = {
